@@ -7,27 +7,23 @@ test('shop opens in Featured, keeps explicit sorting and normal pagination', asy
   await page.goto('/shop');
   const sort = page.locator('#catalog-sort');
   await expect(sort).toHaveValue('featured');
-  await expect(page.getByRole('heading', { name: 'Shop Our Gifts' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Signature Boxes' })).toBeVisible();
   await expect(page.locator('.catalog-grid .catalog-card')).toHaveCount(20);
   expect(fixture.requests.some(request => request.path === '/public/products' && request.params.sort === 'featured')).toBe(true);
-  await page.getByRole('button', { name: 'Next page' }).click();
+  await page.getByRole('button', { name: 'Show more' }).click();
   await expect(page).toHaveURL(/page=2/);
   await expect(page.locator('#catalog-sort')).toHaveValue('featured');
   await chooseOption(sort, 'name_desc');
   await expect(page).toHaveURL(/sort=name_desc/);
-  await expect(page.getByText('Page 1 of 3')).toBeVisible();
+  await expect(page.getByText(/Showing 20 of/)).toBeVisible();
   expect(fixture.requests.some(request => request.path === '/public/products' && request.params.sort === 'name_desc')).toBe(true);
 });
 
-test('Customize Yours hover has the same legible dark backdrop as Shop Gifts', async ({ page }) => {
-  await mockCatalog(page);
-  await page.goto('/');
-  const shop = page.getByRole('link', { name: 'Shop Gifts' });
-  const customize = page.getByRole('link', { name: 'Customize Yours' });
-  for (const button of [shop, customize]) {
-    await button.hover();
-    await expect.poll(() => button.evaluate(node => getComputedStyle(node).color)).toBe('rgb(255, 255, 255)');
-    await expect.poll(() => button.evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgba(20, 13, 10, 0.55)');
-  }
-  await expect(customize).toHaveAttribute('href', '/customize');
+test('both hero calls to action have distinct destinations and visible focus',async ({page}) => {
+  await mockCatalog(page);await page.goto('/');
+  const shop=page.getByRole('link',{name:'Shop Signature Boxes',exact:true});
+  const builder=page.getByRole('link',{name:'Build Your Own',exact:true});
+  await shop.focus();await expect(shop).toBeFocused();await page.keyboard.press('Tab');await expect(builder).toBeFocused();
+  await expect(shop).toHaveAttribute('href','/shop?collection=signature');
+  await expect(builder).toHaveAttribute('href','/customize/gift-box');
 });

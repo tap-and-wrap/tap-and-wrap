@@ -7,6 +7,11 @@ import { productCanOrder, publicProductDetail } from '../src/catalog/public-pres
 import { displayReviewDigest, planDisplayTransition } from '../src/catalog/display-transition.js';
 import { productHref } from '../../shared/product-paths.mjs';
 import { productMetadata } from '../../client/src/seo/metadata.js';
+import { Category } from '../src/models/Category.js';
+import { getPublicProduct, listProducts } from '../src/catalog/service.js';
+import { quoteCartLine } from '../src/commerce/pricing.js';
+import { createPricingContext } from '../src/commerce/pricing-context.js';
+import { startTestDatabase } from './helpers/database.js';
 
 const main = { _id: '111111111111111111111111', name: 'Fixture', slug: 'fixture', active: true, parentId: null };
 const product = (patch = {}) => ({ _id: '222222222222222222222222', name: 'Fixture gift', slug: 'fixture-gift-123', publicPath: '/products/permanent-gift', visibility: 'public', status: 'ready', published: true, reviewRequired: false,
@@ -14,7 +19,7 @@ const product = (patch = {}) => ({ _id: '222222222222222222222222', name: 'Fixtu
   inventory: { approved: true, available: true, mode: 'tracked', quantity: 2 }, variants: [], ...patch });
 
 test('display permission and purchase gates are separate and have no launch configuration dependency', () => {
-  assert.deepEqual(displayProductFilter(), { visibility: 'public', status: { $in: ['draft', 'ready', 'hold'] } });
+  assert.deepEqual(displayProductFilter(), { visibility: 'public', externalCatalogId: { $ne: 'B6-BOX-050' }, status: { $in: ['draft', 'ready', 'hold'] } });
   assert.equal(publicProductFilter().visibility, 'public');
   assert.equal(publicProductFilter().priceApproved, undefined);
   assert.deepEqual(publicProductFilter().$or, [{ 'inventory.approved': true }, { 'variants.0': { $exists: true } }]);
@@ -22,6 +27,32 @@ test('display permission and purchase gates are separate and have no launch conf
     assert.equal(productCanOrder(product(patch)), false, JSON.stringify(patch));
   }
   assert.equal(productCanOrder(product()), true);
+});
+
+test('the permanently withdrawn identity is excluded from browsing and quotes even after visibility drift', async t => {
+  const database = await startTestDatabase();
+  t.after(database.stop);
+  const category = await Category.create({ name: 'Fixture Gifts', slug: 'fixture-gifts' });
+  const { _id, publicPath, ...stored } = product({ categoryId: category._id });
+  const [protectedGift, ordinaryGift] = await Product.create([
+    { ...stored, externalCatalogId: 'B6-BOX-050' },
+    { ...stored, slug: 'fixture-ordinary-gift' },
+  ]);
+  const catalogue = await listProducts({});
+  assert.deepEqual(catalogue.products.map(entry => entry.slug), [ordinaryGift.slug]);
+  await assert.rejects(getPublicProduct(protectedGift.slug), { status: 404, code: 'PRODUCT_NOT_FOUND' });
+  assert.equal((await getPublicProduct(ordinaryGift.slug)).orderingAvailable, true);
+  assert.equal(productCanOrder(protectedGift), false);
+
+  const line = { productId: String(protectedGift._id), quantity: 1 };
+  const control = { productId: String(ordinaryGift._id), quantity: 1 };
+  const owner = 'fixture-owner';
+  await assert.rejects(quoteCartLine(line, owner), { status: 409, code: 'PRODUCT_UNAVAILABLE' });
+  const context = await createPricingContext([line, control], owner);
+  assert.equal(context.products.has(line.productId), false);
+  await assert.rejects(quoteCartLine(line, owner, { context }), { status: 409, code: 'PRODUCT_UNAVAILABLE' });
+  const quoted = await quoteCartLine(control, owner, { context });
+  assert.equal(quoted.unitPricePiastres, stored.pricePiastres);
 });
 
 test('confirmed positive prices display independently of stock, review or Ready status', () => {

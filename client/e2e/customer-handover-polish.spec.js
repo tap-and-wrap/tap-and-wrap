@@ -37,7 +37,7 @@ test('shopping before requesting instructions does not issue or persist a paymen
  const fixture=await mockCommerce(page,{checkoutEnabled:true,cart:cartWithProduct()});
  await page.goto('/checkout');await fillCheckout(page);
  await expect(page.getByRole('radio',{name:'Cash on Delivery',exact:true})).toBeChecked();
- await page.getByRole('link',{name:'Shop',exact:true}).first().click();
+ await page.getByRole('link', { name: 'Signature Boxes',exact:true}).first().click();
  fixture.state.cart.items[0].quantity=2;fixture.state.cart.items[0].lineTotalPiastres=50000;fixture.state.cart.subtotalPiastres=50000;fixture.state.cart.quantity=2;
  await page.goto('/checkout');await fillCheckout(page);
  expect(fixture.calls.filter(call=>call.path==='/commerce/checkout/payments'&&call.method==='POST')).toHaveLength(0);

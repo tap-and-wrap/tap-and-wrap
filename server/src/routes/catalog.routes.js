@@ -4,7 +4,8 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { productSeoSignature } from '../../../shared/product-seo.mjs';
-import { listProducts, getPublicProduct, listCategories, getPublicCategory } from '../catalog/service.js';
+import { listOccasions } from '../catalog/gifting.js';
+import { giftFacets, listProducts, getPublicProduct, listCategories, getPublicCategory } from '../catalog/service.js';
 import { captureAction, monetaryParameters } from '../tracking/service.js';
 import { parseInput, parseSlug, publicProductQuerySchema, categoryQuerySchema } from '../catalog/validation.js';
 import { publicSeoPublicationPage } from '../catalog/seo-publication.js';
@@ -32,7 +33,7 @@ router.get('/product-addresses', async (req, res) => {
   const products = await Promise.all(slugs.map(async slug => {
     const requestedPath = `/products/${slug}`;
     try {
-      const product = await getPublicProduct(slug, { includeRelated: false, includeRoutingVersion: true });
+      const product = await getPublicProduct(slug, { includeRelated: false, includeRoutingVersion: true, includeSignatureAddOns: false });
       return { requestedPath, canonicalPath: product.publicPath, seoSignature: createHash('sha256').update(JSON.stringify([productSeoSignature(product), env.checkoutEnabled === true, product.routingVersion])).digest('hex') };
     } catch (error) {
       if (error.status !== 404) throw error;
@@ -42,6 +43,9 @@ router.get('/product-addresses', async (req, res) => {
   res.set('Cache-Control', 'private, no-store'); res.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
   res.json({ ok: true, data: { version: 1, products } });
 });
+
+router.get('/occasions', async (_req,res) => res.json({ok:true,data:{occasions:await listOccasions()}}));
+router.get('/gift-facets', async (_req,res) => res.json({ok:true,data:await giftFacets()}));
 
 router.get('/products', async (req, res) => {
   const query = parseInput(publicProductQuerySchema, req.query);

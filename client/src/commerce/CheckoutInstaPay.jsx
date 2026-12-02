@@ -11,7 +11,7 @@ import LoadingState, { LoadingSpinner } from '../components/LoadingState.jsx';
 import { persistCheckoutSession } from './checkout-session.js';
 import { Copy, Check } from 'lucide-react';
 
-export default function CheckoutInstaPay({ owner, checkoutOwner, checkoutKey, governorate, discountCode, quote, onChange, recovery, onRestart, onCheckStatus, disabled, active = true }) {
+export default function CheckoutInstaPay({ owner, checkoutOwner, checkoutKey, governorate, delivery, discountCode, quote, onChange, recovery, onRestart, onCheckStatus, disabled, active = true }) {
   const [files, setFiles] = useState([]), [preview, setPreview] = useState(''), [senderName, setSenderName] = useState(''), [fileError, setFileError] = useState(''), [expired, setExpired] = useState(false);
   const senderId = useId();
   const [restartTarget, setRestartTarget] = useState(null), [restartError, setRestartError] = useState(''), [cancelling, setCancelling] = useState(false);
@@ -22,7 +22,7 @@ export default function CheckoutInstaPay({ owner, checkoutOwner, checkoutKey, go
   const transferRequested = active;
   const zeroDue = !quote.error && !quote.isFetching && quote.data?.totals?.totalPiastres === 0;
   const prepared = useQuery({ queryKey: privateQueryKey(owner, 'checkout-payment-prepare', checkoutKey, quote.data?.fingerprint),
-    queryFn: ({signal}) => commercePost('/checkout/payments', { checkoutKey, ...(governorate ? {governorate} : {}), paymentMethod: 'instapay', ...(discountCode ? {discountCode} : {}) }, {signal}),
+    queryFn: ({signal}) => commercePost('/checkout/payments', { checkoutKey, ...(delivery ? { delivery } : {}), ...(governorate ? {governorate} : {}), paymentMethod: 'instapay', ...(discountCode ? {discountCode} : {}) }, {signal}),
     enabled: active && transferRequested && !disabled && !quote.data?.payment && !zeroDue && Boolean(quote.data?.fingerprint) && !quote.error && !quote.isFetching, retry: false, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false });
   const code = (quote.error || prepared.error)?.response?.data?.error?.code;
   // The initial recovery read may predate instructions issued in this mount.

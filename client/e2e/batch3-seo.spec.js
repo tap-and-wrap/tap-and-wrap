@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { mockCatalog, category, detail } from './catalog-fixtures.js';
 import { buildSeoPlan, renderRouteHtml } from '../scripts/seo/generator.js';
@@ -89,15 +90,17 @@ test('actual PageMetadata stops indexing changed API media, prices and stock des
   // This synthetic HTTPS origin never leaves interception. Only explicit Vite
   // module paths are proxied to loopback; the actual component is compiled by
   // Vite, with public test-only indexing/origin flags, not merchant configuration.
+  const sharedRoot = fileURLToPath(new URL('../../shared/', import.meta.url)).replaceAll('\\', '/');
+  const sharedMetadataPaths = new Set(['product-seo','product-paths','category-paths','gifting'].map(name => new URL('/@fs/' + sharedRoot + name + '.mjs', fixtureOrigin).pathname));
   await page.route(`${fixtureOrigin}/**`, async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === pathname) return route.fulfill({ contentType: 'text/html', body: html });
     if (url.pathname === '/isolated-metadata-harness.js') return route.fulfill({ contentType: 'text/javascript', body: `import React from '/node_modules/.vite/deps/react.js'; import ReactDOM from '/node_modules/.vite/deps/react-dom_client.js'; import { initializePrerender } from '/src/seo/boot.js'; import * as RefreshRuntime from '/@react-refresh'; RefreshRuntime.injectIntoGlobalHook(window); window.$RefreshReg$=()=>{}; window.$RefreshSig$=()=>type=>type; window.__vite_plugin_react_preamble_installed__=true; const {ProductMetadata}=await import('/src/seo/PageMetadata.jsx'); const element=document.getElementById('root'); initializePrerender(element); const root=ReactDOM.createRoot(element); window.originalPublicProduct=${JSON.stringify(product)}; window.renderPublicProduct=product=>root.render(React.createElement(React.Fragment,null,React.createElement(ProductMetadata,{product,checkoutEnabled:true}),React.createElement('main',null,React.createElement('h1',null,product.name)))); window.renderPublicProduct(window.originalPublicProduct);` });
     // On Windows Vite emits absolute /@fs/C:/... imports for the shared
     // routing/SEO modules outside client/. This is a synthetic-only proxy:
-    // permit exactly these three reviewed shared modules, never arbitrary /@fs.
+    // permit these exact shared modules on the workspace path only.
     const allowedSharedModule = url.pathname.startsWith('/@fs/')
-      && /\/shared\/(?:product-seo|product-paths|category-paths)\.mjs$/.test(url.pathname);
+      && sharedMetadataPaths.has(url.pathname);
     const allowedClientModule = /^\/(?:src\/seo\/|node_modules\/\.vite\/deps\/|node_modules\/vite\/dist\/client\/env\.mjs$|@vite\/|@react-refresh$|seo-static\.css$|tap-wrap-logo\.webp$)/.test(url.pathname);
     if (!allowedSharedModule && !allowedClientModule) return route.abort();
     const local = new URL(url.pathname + url.search, 'http://127.0.0.1:5191');
@@ -133,7 +136,7 @@ for (const width of [320, 390, 768, 1440]) {
   test(`blocked-font and synthetic local-font handoff preserve intrinsic logo/image geometry at ${width}px`, async ({ page }, testInfo) => {
     await mockCatalog(page);
     await page.setViewportSize({ width, height: 900 });
-    await page.route('**/fonts/ui-v1/*.woff2', route => route.abort('blockedbyclient'));
+    await page.route('**/fonts/gifting/**/*.woff2', route => route.abort('blockedbyclient'));
     await page.goto(`/products/${detail.slug}`);
     await expect(page.getByRole('heading', { level: 1, name: detail.name })).toBeVisible();
     const logo = page.locator('header .site-logo img');
@@ -141,7 +144,7 @@ for (const width of [320, 390, 768, 1440]) {
     const actualLogo = logo;
     const picture = page.locator('.product-main-image');
     const before = { logo: await actualLogo.boundingBox(), picture: await picture.boundingBox() };
-    await page.addStyleTag({ content: '@font-face { font-family:Kalam;src:local("Arial");font-weight:300 700;font-display:swap }' });
+    await page.addStyleTag({ content: '@font-face { font-family:"DM Sans";src:local("Arial");font-weight:300 700;font-display:swap }' });
     await page.evaluate(() => document.fonts.ready);
     const after = { logo: await actualLogo.boundingBox(), picture: await picture.boundingBox() };
     for (const part of ['logo', 'picture']) {

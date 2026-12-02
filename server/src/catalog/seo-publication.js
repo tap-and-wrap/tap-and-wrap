@@ -8,6 +8,7 @@ import {publicProductDetail,mediaUrlForKey} from './public-presentation.js';
 import {attachProductPaths} from './product-addresses.js';
 import {categoryPublicPaths} from '../../../shared/category-paths.mjs';
 import {productRoutingVersion,productSeoSignature} from '../../../shared/product-seo.mjs';
+import {listOccasions} from './gifting.js';
 
 // Public information only, twenty records per keyset page. This is a crawler
 // publication source, never an admin/database dump, tracking action or mutation.
@@ -24,13 +25,14 @@ export async function publicSeoPublicationPage({kind='products',after}={}){
  }else{
   const rootIds=roots.map(c=>c._id),children=roots.map(c=>({categoryId:c._id,subcategoryId:{$in:active.filter(child=>String(child.parentId)===String(c._id)).map(child=>child._id)}}));
   const rows=await Product.find({$and:[displayProductFilter(),cursor,{$or:[{categoryId:{$in:rootIds},subcategoryId:null},...children]}]})
-   .select('_id __v name slug description visibility categoryId subcategoryId mainImageKey pricePiastres compareAtPiastres inventory variants personalization purchaseSetup updatedAt').sort({_id:1}).limit(20).lean().maxTimeMS(3000);
+   .select('commercialCollection externalCatalogId catalogSource _id __v name slug description shortDescription contents occasionSlugs visibility categoryId subcategoryId mainImageKey pricePiastres compareAtPiastres inventory variants personalization purchaseSetup updatedAt').sort({_id:1}).limit(20).lean().maxTimeMS(3000);
   records=await attachProductPaths(rows.map(row=>{
    const main=byId.get(String(row.categoryId)),child=byId.get(String(row.subcategoryId));
    const detail=publicProductDetail({...row,categoryId:main,subcategoryId:child||null});
-   return {_id:detail._id,name:detail.name,slug:detail.slug,description:detail.description,visibility:'public',published:true,businessState:detail.businessState,category:category(main),subcategory:child?category(child):null,mainImageUrl:detail.mainImageUrl,pricePiastres:detail.pricePiastres,compareAtPiastres:detail.compareAtPiastres,priceApproved:detail.priceApproved,orderingAvailable:detail.orderingAvailable,inventoryMode:detail.inventory.mode,variants:detail.variants.map(v=>({pricePiastres:v.pricePiastres,orderingAvailable:v.orderingAvailable,stockConfirmed:v.stockConfirmed,inventoryMode:v.inventory.mode})),updatedAt:row.updatedAt,seoEligibility:{visibility:'public',published:true,categoriesActive:true},_routingVersion:productRoutingVersion({...row,categoryId:main,subcategoryId:child||null})};
+   return {commercialCollection:detail.commercialCollection,_id:detail._id,name:detail.name,slug:detail.slug,description:detail.description,shortDescription:detail.shortDescription,contents:detail.contents,occasionSlugs:detail.occasionSlugs,visibility:'public',published:true,businessState:detail.businessState,category:category(main),subcategory:child?category(child):null,mainImageUrl:detail.mainImageUrl,...(detail.mainImageResponsive?.sources.length && { mainImageResponsive:detail.mainImageResponsive }),pricePiastres:detail.pricePiastres,compareAtPiastres:detail.compareAtPiastres,priceApproved:detail.priceApproved,orderingAvailable:detail.orderingAvailable,inventoryMode:detail.inventory.mode,variants:detail.variants.map(v=>({pricePiastres:v.pricePiastres,orderingAvailable:v.orderingAvailable,stockConfirmed:v.stockConfirmed,inventoryMode:v.inventory.mode})),updatedAt:row.updatedAt,seoEligibility:{visibility:'public',published:true,categoriesActive:true},_routingVersion:productRoutingVersion({...row,categoryId:main,subcategoryId:child||null})};
   }));
   records=records.map(record=>{const {_routingVersion,...dto}=record;return {...dto,routingAttestation:createHash('sha256').update(JSON.stringify([productSeoSignature(dto),env.checkoutEnabled===true,_routingVersion])).digest('hex')};});
  }
- return {version:1,source:'approved-public-catalog',generatedAt:new Date().toISOString(),checkoutEnabled:env.checkoutEnabled===true,[kind]:records,nextCursor:records.length===20?String(records.at(-1)._id):null};
+ const occasions=kind==='categories'&&!after?(await listOccasions()).map(({slug,name})=>({slug,name})):undefined;
+ return {version:1,source:'approved-public-catalog',generatedAt:new Date().toISOString(),checkoutEnabled:env.checkoutEnabled===true,[kind]:records,...(occasions&&{occasions}),nextCursor:records.length===20?String(records.at(-1)._id):null};
 }

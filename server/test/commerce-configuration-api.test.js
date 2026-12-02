@@ -48,7 +48,7 @@ async function request(path, { method = 'GET', body, headers = admin?.headers ||
     const match = path.match(/\/admin\/commerce\/(templates|components|bundles|discounts|products)\/([a-f\d]{24})/i);
     const Model = match && { templates: CustomizationTemplate, components: ComponentOption, bundles: BundleRule, discounts: DiscountCode, products: Product }[match[1]];
     const record = Model ? await Model.findById(match[2]).select('__v').lean() : path.endsWith('/admin/commerce/shipping') ? await ShippingConfig.findOne({ key: 'egypt-v1' }).select('__v').lean() : null;
-    if (Model || path.endsWith('/admin/commerce/shipping')) body = { ...body, expectedRevision: record?.__v ?? 0 };
+    if (Model || path.endsWith('/admin/commerce/shipping')) body = { ...body, expectedRevision: record ? (record.__v ?? 0) + (path.endsWith('/admin/commerce/shipping') ? 1 : 0) : 0 };
   }
   const response = await fetch(`${base}${path}`, { method, headers: { ...headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const payload = await response.json();
@@ -333,26 +333,21 @@ test('admin product configuration preserves price and images while requiring an 
   assert.deepEqual(stored.galleryKeys, [...ready.galleryKeys]);
 });
 
-test('merchant must explicitly approve delivery rates; public API publishes only reviewed amounts', async () => {
+test('merchant can activate exact delivery rates in one save and stale saves conflict', async () => {
   const path = '/api/v1/admin/commerce/shipping';
   const initial = await request('/api/v1/commerce/shipping');
   assert.equal(initial.status, 200); assert.equal(initial.data.governorates.length, 27);
   assert.deepEqual(initial.data.rates, { cairoGizaPiastres: null, otherGovernoratesPiastres: null });
   const body = { expectedRevision: 0, cairoGizaPiastres: 9500, otherGovernoratesPiastres: 12500, approved: true };
-  const unconfirmed = await request(path, { method:'PATCH', body });
-  assert.equal(unconfirmed.status, 400); assert.equal(unconfirmed.error.code, 'SHIPPING_ACTIVATION_REQUIRED');
-  assert.equal(await ShippingConfig.countDocuments(), 0);
-  const saved = await request(path, { method:'PATCH', body:{...body, confirmActivate:true} });
+  const saved = await request(path, { method:'PATCH', body });
   assert.equal(saved.status, 200, JSON.stringify(saved.error));
   assert.equal(saved.data.configuration.approved, true);
-  assert.equal(saved.data.configuration.revision, 0);
+  assert.equal(saved.data.configuration.revision, 1);
   const current = await request('/api/v1/commerce/shipping');
   assert.deepEqual(current.data.rates, { cairoGizaPiastres: 9500, otherGovernoratesPiastres: 12500 });
-  const stale = await request(path, {method:'PATCH', body:{ ...body, otherGovernoratesPiastres: 25000, confirmActivate:true }});
-  assert.equal(stale.status, 200); // Fresh record creation starts at revision zero.
-  assert.equal(stale.data.configuration.revision, 1);
-  const rejected = await request(path, {method:'PATCH', body:{ ...body, cairoGizaPiastres: 10000, confirmActivate:true }});
-  assert.equal(rejected.status, 409); assert.equal(rejected.error.code, 'EDIT_CONFLICT');
+  const stale = await request(path, { method:'PATCH', body: { ...body, otherGovernoratesPiastres: 25000 } });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.error.code, 'EDIT_CONFLICT');
   assert.equal((await request('/api/v1/commerce/shipping')).data.rates.cairoGizaPiastres, 9500);
 });
 

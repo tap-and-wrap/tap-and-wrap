@@ -15,7 +15,7 @@ export default function AdminOrdersPage() {
   const [draft, setDraft] = useState(params.get('q') || '');
   const page = Math.min(200, Math.max(1, Number(params.get('page')) || 1));
   const view = views.some(([value]) => value === params.get('view')) ? params.get('view') : 'all';
-  const filters = Object.fromEntries(['q', 'sort', 'type', 'fulfillmentState', 'paymentState'].flatMap(key => params.get(key) ? [[key, params.get(key)]] : []));
+  const filters = Object.fromEntries(['q', 'sort', 'type', 'deliveryFrom', 'deliveryTo', 'fulfillmentState', 'paymentState'].flatMap(key => params.get(key) ? [[key, params.get(key)]] : []));
   const query = useQuery({ queryKey: privateQueryKey(session.ownerKey, 'owner-orders', page, view, filters), queryFn: ({ signal }) => adminCommerceGet('/orders', { ...filters, page, view, limit: 20 }, signal), retry: false, staleTime: 0 });
   function change(key, value) { const next = new URLSearchParams(params); next.delete('page'); if (value) next.set(key, value); else next.delete(key); setParams(next); }
   function selectView(next) { const search = new URLSearchParams(params); ['page', 'action', 'fulfillmentState', 'paymentState'].forEach(key => search.delete(key)); search.set('view', next); setParams(search); }
@@ -25,6 +25,8 @@ export default function AdminOrdersPage() {
       <nav className="owner-view-tabs" aria-label="Order status filters">{views.map(([key, label]) => <button key={key} type="button" aria-pressed={view === key} onClick={() => selectView(key)}>{label}</button>)}</nav>
       <div className="owner-filter-row v11-order-filters"><form className="admin-search" onSubmit={event => { event.preventDefault(); change('q', draft.trim()); }}><label htmlFor="owner-order-search">Order number</label><div className="admin-inline"><input id="owner-order-search" type="search" inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} placeholder="Search six-digit order number" value={draft} onChange={event => setDraft(event.target.value)}/><button className="admin-button admin-button-secondary">Search</button>{params.get('q') && <button type="button" className="admin-button admin-button-secondary" onClick={() => { setDraft(''); change('q', ''); }}>Clear</button>}</div></form>
         <label>Item type<Select value={params.get('type') || ''} onChange={event => change('type', event.target.value)}><option value="">All types</option><option value="product">Product</option><option value="gift_box">Gift Box</option><option value="engraving">Engraving</option><option value="mixed">Mixed</option></Select></label>
+        <label>Delivery date from<input type="date" value={params.get('deliveryFrom') || ''} onChange={event => change('deliveryFrom', event.target.value)}/></label>
+        <label>Delivery date to<input type="date" min={params.get('deliveryFrom') || undefined} value={params.get('deliveryTo') || ''} onChange={event => change('deliveryTo', event.target.value)}/></label>
         <label>Sort<Select value={params.get('sort') || 'newest'} onChange={event => change('sort', event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></Select></label>
       </div>
       {query.isPending ? <div className="v11-admin-skeleton" role="status">Loading orders…</div> : query.error ? <div className="admin-state" role="alert"><p>{commerceError(query.error)}</p><button className="admin-button admin-button-secondary" onClick={() => query.refetch()}>Retry</button></div> : <OrderTable orders={query.data?.orders || []}/>}

@@ -22,7 +22,7 @@ export default function OrderTable({ orders, compact = false }) {
       <tbody>{orders.map(order => <tr key={order.id || order._id}>
         <td data-label="Order"><strong>#{order.orderNumber}</strong></td>
         <td data-label="Customer"><span>{order.customer?.name || 'Customer'}</span></td>
-        {!compact && <td data-label="Date">{adminDate(order.createdAt)}</td>}
+        {!compact && <td data-label="Date">{adminDate(order.createdAt)}{order.delivery && <small className="admin-cell-note">{order.delivery.state === 'confirmed' ? 'Delivery' : 'Requested'} · <time dateTime={order.delivery.date}>{order.delivery.date}</time></small>}</td>}
         <td data-label="Items">{typeLabel(order.itemTypes)}</td>
         <td data-label="Total" className="owner-money">{Number.isSafeInteger(order.totals?.totalPiastres ?? order.totalPiastres) ? money(order.totals?.totalPiastres ?? order.totalPiastres) : '—'}</td>
         <td data-label="Payment"><span className={`owner-status owner-status-${order.paymentState}`}>{stateLabel(order.paymentState)}</span></td>

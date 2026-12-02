@@ -1,54 +1,118 @@
-import { test, expect, api, headers, post, image } from './visual-engraving-fixture.js';
-async function background(page) { await page.goto('/'); const photo=await image(page); await page.route('https://catalog.connected.example.test/**',route=>route.fulfill({body:photo.buffer,contentType:'image/png'})); }
-async function open(page) { await background(page); await page.goto('/products/connected-engraving-product'); await page.getByRole('button',{name:'Add Engraving',exact:true}).click(); const dialog=page.getByRole('dialog'); await expect(dialog.getByLabel('Engraving text',{exact:true})).toBeVisible(); return dialog; }
-async function words(dialog,text='For Nour') { await dialog.getByLabel('Engraving text',{exact:true}).fill(text); await expect(dialog.locator('.product-text-totals')).toContainText('450.00'); }
-async function login(context,who) { expect((await post(context,'/auth/login',{email:`${who}@connected.example.test`,password:'isolated-fixture-password'})).ok()).toBe(true); }
-async function cart(context) { return (await (await context.request.get(`${api}/commerce/cart`)).json()).data.cart; }
-async function seedVisual(context,page) {
- const product=(await(await context.request.get(`${api}/public/products/connected-engraving-product`)).json()).data.product,config=product.productEngraving,owner=(await(await context.request.get(`${api}/commerce/cart`)).json()).data.checkoutOwnerKey,designKey=crypto.randomUUID(),file=await image(page,160,80);
- const signed=await post(context,'/commerce/uploads/sign',{purpose:'artwork',productId:product._id,fieldKey:'product_engraving_artwork',designKey,ownerContext:owner,mimeType:'image/png',sizeBytes:file.buffer.length});expect(signed.ok()).toBe(true);const upload=(await signed.json()).data;
- expect((await context.request.put(upload.uploadUrl,{headers:upload.headers,data:file.buffer})).ok()).toBe(true);expect((await post(context,`/commerce/uploads/${upload.upload.id}/complete`,{})).ok()).toBe(true);
- const specification={contractVersion:'product-engraving-v1',designKey,configurationVersion:config.version,material:config.materials[0],placement:'',design:{version:'visual-engraving-v1',surface:{assetId:config.surface.id,aspectRatio:config.surface.width/config.surface.height},layers:[{id:'words',type:'text',text:'Saved visual words',fontId:config.fontIds[0],color:'black',x:.5,y:.4,width:.4,aspectRatio:3},{id:'art',type:'image',assetId:upload.upload.id,x:.5,y:.65,width:.3,aspectRatio:2}]}};
- const quote=await post(context,'/commerce/product-engraving/quote',{productId:product._id,variantKey:null,quantity:1,specification});expect(quote.ok()).toBe(true);
- expect((await post(context,'/commerce/cart/items',{kind:'product',operationKey:crypto.randomUUID(),productId:product._id,variantKey:null,quantity:1,productEngraving:{...specification,reviewFingerprint:(await quote.json()).data.reviewFingerprint}})).ok()).toBe(true);
- return (await cart(context)).items.at(-1).id;
+import { test, expect, api, post, cart, image } from './visual-engraving-fixture.js';
+import { saveCartItem } from './cart-assertions.js';
+
+const path = '/products/connected-engraving-product';
+const historicalText = 'Historical Arabic: بكل الحب';
+
+async function login(context, account) {
+  const response = await post(context, '/auth/login', { email: account + '@connected.example.test', password: 'isolated-fixture-password' });
+  expect(response.ok()).toBe(true);
 }
-test('text-only font/color form, no canvas/artwork upload, responsive proof, cart edit and owner order',async({page,context},info)=>{
- const errors=[],signs=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/commerce/uploads/sign'))signs.push(r.postDataJSON());});
- const dialog=await open(page);await dialog.getByRole('button',{name:'Add to Cart',exact:true}).click();await expect(dialog.getByRole('alert')).toContainText('Enter your engraving text');
- await words(dialog);await dialog.getByRole('tab',{name:'English',exact:true}).click();await dialog.getByRole('button',{name:'English style 2',exact:true}).click();await dialog.getByRole('radio',{name:'grey',exact:true}).check();
- await expect(dialog.locator('.ve-board')).toHaveCount(0);await expect(dialog.locator('input[type=file]')).toHaveCount(0);
- for(const width of [320,390,768,1024,1440]){await page.setViewportSize({width,height:1000});await page.evaluate(()=>document.fonts.ready);expect(await dialog.evaluate(n=>n.scrollWidth<=n.clientWidth+1)).toBe(true);const bounds=await dialog.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(width);await page.screenshot({path:info.outputPath(`product-text-${width}.png`)});}
- await words(dialog,'\u0628\u0643\u0644 \u0627\u0644\u062d\u0628');await dialog.getByRole('tab',{name:'Arabic',exact:true}).click();await dialog.getByRole('button',{name:'Arabic style 2',exact:true}).click();await expect(dialog.locator('.product-text-proof')).toHaveText('\u0628\u0643\u0644 \u0627\u0644\u062d\u0628');
- await dialog.getByRole('button',{name:'Add to Cart',exact:true}).click();await expect(dialog.getByRole('heading',{name:'Your personalized product is in the cart'})).toBeVisible();expect(signs).toEqual([]);
- await dialog.getByRole('link',{name:'View cart',exact:true}).click();await page.getByRole('button',{name:'View Design Details',exact:true}).click();await page.getByRole('button',{name:'View saved product design',exact:true}).click();await expect(page.locator('.saved-visual-preview .product-text-proof')).toHaveText('\u0628\u0643\u0644 \u0627\u0644\u062d\u0628');
- await page.getByRole('link',{name:'Edit engraving design',exact:true}).click();const edit=page.getByRole('dialog');await expect(edit.getByRole('button',{name:'Arabic style 2',exact:true})).toHaveAttribute('aria-pressed','true');await words(edit,'For Salma');await edit.getByRole('button',{name:'Update Cart',exact:true}).click();await expect(edit.getByRole('heading',{name:'Your personalized product is in the cart'})).toBeVisible();expect((await cart(context)).items).toHaveLength(1);
- const checkoutKey=crypto.randomUUID();expect((await post(context,'/commerce/checkout/quote',{checkoutKey,paymentMethod:'instapay',governorate:'cairo'})).ok()).toBe(true);const accepted=await post(context,'/commerce/orders',{checkoutKey,paymentMethod:'instapay',customer:{name:'Synthetic refinement',email:'test@example.test',phone:'01012345678',governorate:'cairo',address:'Disposable fixture address'}});expect(accepted.ok()).toBe(true);const orderId=(await accepted.json()).data.order.id;
- const snapshot=(await(await context.request.get(`${api}/commerce/orders/${orderId}/product-engraving/0`)).json()).data.snapshot;expect(snapshot.snapshotVersion).toBe('product-engraving-order-v2');expect(snapshot.specification.text).toBe('For Salma');expect(snapshot.specification.design).toBeUndefined();
- await login(context,'admin');await page.goto(`/admin/orders/${orderId}`);await page.getByRole('button',{name:'View saved product design',exact:true}).click();await expect(page.locator('.saved-visual-preview .product-text-proof')).toHaveText('For Salma');expect(errors).toEqual([]);
- expect(JSON.stringify(await page.evaluate(()=>({...sessionStorage,...localStorage})))).not.toMatch(/For Salma|blob:/);
+
+test('ordinary products retain free personalization while new product engraving stays retired', async ({ page, context }) => {
+  const response = await context.request.get(api + '/public' + path);
+  const { product } = (await response.json()).data;
+  expect(product).not.toHaveProperty('productEngraving');
+  const quote = await post(context, '/commerce/product-engraving/quote', { productId: product._id, quantity: 1 });
+  expect(quote.status()).toBe(410);
+  expect((await quote.json()).error.code).toBe('PRODUCT_ENGRAVING_RETIRED');
+  expect((await context.request.get(api + '/commerce/product-engraving/price')).status()).toBe(410);
+
+  await page.goto(path);
+  const form = page.getByRole('form', { name: 'Product options' });
+  await expect(form.getByRole('button', { name: 'Add Engraving', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Engraving', exact: true })).toHaveAttribute('href', '/customize/laser-engraving');
+  await form.getByLabel('Gift message').fill('For Nour');
+  await saveCartItem(page, () => form.getByRole('button', { name: 'Add to Cart', exact: true }).click());
+  const { items } = await cart(context);
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({ unitPricePiastres: 35000, personalization: { gift_message: 'For Nour' } });
+  expect(items[0]).not.toHaveProperty('productEngraving');
 });
-test('lost response recovers exactly one ordinary merchandise customization',async({page,context})=>{
- const dialog=await open(page);await words(dialog);let lost=false;await page.route('**/commerce/cart/items',async route=>{if(route.request().method()==='POST'&&!lost){lost=true;expect((await route.fetch()).ok()).toBe(true);return route.abort('connectionreset');}return route.continue();});
- await dialog.getByRole('button',{name:'Add to Cart',exact:true}).click();await dialog.getByRole('button',{name:'Check add status',exact:true}).click();await expect(dialog.getByRole('heading',{name:'Your personalized product is in the cart'})).toBeVisible();expect((await cart(context)).items).toHaveLength(1);
- await login(context,'alice');await page.reload();await expect(page.getByRole('dialog')).toHaveCount(0);expect((await cart(context)).items).toHaveLength(0);
+
+test('an unconfirmed ordinary personalized add retries the same operation exactly once', async ({ page, context }) => {
+  const attempts = [];
+  await page.goto(path);
+  await page.route('**/commerce/cart/items', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    attempts.push(route.request().postDataJSON());
+    if (attempts.length !== 1) return route.continue();
+    expect((await route.fetch()).ok()).toBe(true);
+    return route.abort('connectionreset');
+  });
+  const form = page.getByRole('form', { name: 'Product options' });
+  await form.getByLabel('Gift message').fill('One gift');
+  await form.getByRole('button', { name: 'Add to Cart', exact: true }).click();
+  await saveCartItem(page, () => form.getByRole('button', { name: 'Retry same Add to Cart', exact: true }).click());
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0]).toEqual(attempts[1]);
+  expect(attempts[0].operationKey).toMatch(/^[a-f0-9-]{36}$/);
+  expect((await cart(context)).items).toHaveLength(1);
 });
-test('legacy visual v1 remains editable with original artwork and explicit expiry recovery',async({page,context})=>{
- await background(page);const id=await seedVisual(context,page);await page.goto(`/products/connected-engraving-product?engravingEdit=${id}`);const dialog=page.getByRole('dialog');await expect(dialog.locator('.ve-surface').first()).toBeVisible();await dialog.getByRole('button',{name:'Design your engraving',exact:true}).click();await expect(dialog.locator('.ve-layer')).toHaveCount(2);await dialog.locator('.ve-layers button').first().click();await dialog.getByLabel('Your text',{exact:true}).fill('Updated legacy');await dialog.getByRole('button',{name:'Review your engraving',exact:true}).click();await dialog.getByRole('button',{name:'Update cart design',exact:true}).click();await expect(dialog.getByRole('heading',{name:'Your personalized product is in the cart'})).toBeVisible();
- const saved=(await(await context.request.get(`${api}/commerce/product-engraving/cart/${id}`)).json()).data.specification;expect(saved.contractVersion).toBe('product-engraving-v1');expect(saved.design.layers).toHaveLength(2);expect((await context.request.get(`${api}/commerce/uploads/${saved.design.layers[1].assetId}/content`)).ok()).toBe(true);
- await page.route('**/commerce/uploads/*/content',route=>route.fulfill({status:404,json:{error:{code:'UPLOAD_NOT_FOUND',message:'Expired'}}}));await page.goto(`/products/connected-engraving-product?engravingEdit=${id}`);await expect(page.getByRole('dialog').getByRole('alert')).toContainText('missing or expired');
- await page.unroute('**/commerce/uploads/*/content');
- const original=await (await context.request.get(`${api}/commerce/uploads/${saved.design.layers[1].assetId}/content`)).body(),checkoutKey=crypto.randomUUID();
- expect((await post(context,'/commerce/checkout/quote',{checkoutKey,paymentMethod:'instapay',governorate:'cairo'})).ok()).toBe(true);
- const accepted=await post(context,'/commerce/orders',{checkoutKey,paymentMethod:'instapay',customer:{name:'Synthetic legacy',email:'legacy@example.test',phone:'01012345678',governorate:'cairo',address:'Disposable fixture address'}});expect(accepted.ok()).toBe(true);const orderId=(await accepted.json()).data.order.id;
- const outsider=await page.context().browser().newContext();try{await outsider.request.get(`${api}/commerce/cart`);expect((await outsider.request.get(`${api}/commerce/orders/${orderId}/product-engraving/0`)).status()).toBe(404);expect((await outsider.request.get(`${api}/commerce/uploads/${saved.design.layers[1].assetId}/content`)).status()).toBe(404);}finally{await outsider.close();}
- await login(context,'admin');await page.goto(`/admin/orders/${orderId}`);await page.getByRole('button',{name:'View saved product design',exact:true}).click();await expect(page.locator('.saved-visual-preview .ve-layer')).toHaveCount(2);
- const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download original artwork 1',exact:true}).click();expect((await download).suggestedFilename()).toBe('engraving-artwork-1.png');
- expect((await(await context.request.get(`${api}/admin/commerce/orders/${orderId}/files/${saved.design.layers[1].assetId}`)).body()).equals(original)).toBe(true);
+
+test('historical text engraving retains saved pricing and explicit owner and admin access', async ({ page, context, browser }, info) => {
+  await login(context, 'alice');
+  await page.goto('/my-orders');
+  const historical = page.getByRole('link', { name: /Order #746381/ });
+  const orderPath = await historical.getAttribute('href');
+  const savedDesign = api + '/commerce' + orderPath + '/product-engraving/0';
+  const saved = (await (await context.request.get(savedDesign)).json()).data.snapshot;
+  expect(saved).toMatchObject({ snapshotVersion: 'product-engraving-order-v2', basePricePiastres: 35000, surchargePiastres: 10000, specification: { text: historicalText } });
+  const outsider = await browser.newContext();
+  try {
+    await outsider.request.get(api + '/commerce/cart');
+    expect((await outsider.request.get(savedDesign)).status()).toBe(404);
+  }
+  finally { await outsider.close(); }
+
+  await historical.click();
+  await expect(page.locator('.saved-visual-preview .product-text-proof')).toHaveCount(0);
+  await page.getByRole('button', { name: 'View saved product design', exact: true }).click();
+  await expect(page.locator('.saved-visual-preview .product-text-proof')).toHaveText(historicalText);
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath('historical-order-' + width + '.png') });
+  }
+  await login(context, 'admin');
+  await page.goto('/admin' + orderPath);
+  await page.getByRole('button', { name: 'View saved product design', exact: true }).click();
+  await expect(page.locator('.saved-visual-preview .product-text-proof')).toHaveText(historicalText);
 });
-test('owner text approval needs no new image, surcharge CAS persists and normal purchase stays ordinary',async({page,context})=>{
- await background(page);await login(context,'admin');await page.goto('/admin/engraving');const before=(await(await context.request.get(`${api}/admin/commerce/product-engraving/price`)).json()).data;
- await page.getByLabel('Engraving price (EGP)',{exact:true}).fill('125');await page.getByRole('button',{name:'Save engraving price',exact:true}).click();await expect(page.getByText('Product engraving price saved.',{exact:true})).toBeVisible();expect((await context.request.patch(`${api}/admin/commerce/product-engraving/price`,{headers:await headers(context),data:{pricePiastres:1,expectedRevision:before.revision}})).status()).toBe(409);
- const product=(await(await context.request.get(`${api}/public/products/connected-engraving-product`)).json()).data.product;await page.goto(`/admin/products/${product._id}/edit`);await page.getByLabel('Supported materials, one per line').fill('Wood\nMetal');await page.getByRole('button',{name:'Preview customer form',exact:true}).click();await expect(page.getByRole('dialog').locator('.product-text-proof')).toBeVisible();await page.getByRole('button',{name:'Close product engraving preview',exact:true}).click();await page.getByRole('button',{name:'Save changes',exact:true}).click();
- await expect.poll(async()=>(await(await context.request.get(`${api}/public/products/connected-engraving-product`)).json()).data.product.productEngraving.mode).toBe('text');await page.goto('/products/connected-engraving-product');await page.getByRole('button',{name:'Add to Cart',exact:true}).first().click();await expect(page.getByText('Added to your cart.',{exact:true}).first()).toBeVisible();const line=(await cart(context)).items.at(-1);expect(line.unitPricePiastres).toBe(35000);expect(line.productEngraving).toBeUndefined();
+
+test('a historical visual design retains private artwork and the original download', async ({ page, context, browser }) => {
+  await login(context, 'alice');
+  await page.goto('/my-orders');
+  const historical = page.getByRole('link', { name: /Order #746382/ });
+  const orderPath = await historical.getAttribute('href');
+  const savedDesign = api + '/commerce' + orderPath + '/product-engraving/0';
+  const snapshot = (await (await context.request.get(savedDesign)).json()).data.snapshot;
+  expect(snapshot.snapshotVersion).toBe('product-engraving-order-v1');
+  const assetId = snapshot.specification.design.layers.find(layer => layer.type === 'image').assetId;
+  const filePath = api + '/commerce/uploads/' + assetId + '/content';
+  const original = await context.request.get(filePath);
+  expect(original.ok()).toBe(true);
+  const bytes = await original.body();
+  const outsider = await browser.newContext();
+  try {
+    await outsider.request.get(api + '/commerce/cart');
+    expect((await outsider.request.get(savedDesign)).status()).toBe(404);
+    expect((await outsider.request.get(filePath)).status()).toBe(404);
+  } finally { await outsider.close(); }
+
+  const surface = await image(page);
+  await page.route('https://catalog.connected.example.test/**', route => route.fulfill({ body:surface.buffer, contentType:'image/png' }));
+  await historical.click();
+  await page.getByRole('button', { name:'View saved product design', exact:true }).click();
+  await expect(page.locator('.saved-visual-preview .ve-layer')).toHaveCount(2);
+  await login(context, 'admin');
+  await page.goto('/admin' + orderPath);
+  await page.getByRole('button', { name:'View saved product design', exact:true }).click();
+  await expect(page.locator('.saved-visual-preview .ve-layer')).toHaveCount(2);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name:'Download original artwork 1', exact:true }).click();
+  expect((await download).suggestedFilename()).toBe('engraving-artwork-1.png');
+  const adminFile = await context.request.get(api + '/admin/commerce' + orderPath + '/files/' + assetId);
+  expect(adminFile.ok()).toBe(true);
+  expect(await adminFile.body()).toEqual(bytes);
 });

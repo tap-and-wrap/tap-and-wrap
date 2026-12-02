@@ -1,4 +1,3 @@
-import { productEngravingCapable } from '../../../shared/product-engraving.mjs';
 import { groupedOrder, groupAuthorized, groupMethod } from './payment-groups.js';
 import { commerceOwnerContext } from './ownership.js';
 import { requireEngraving } from '../engraving/configuration.js';
@@ -73,10 +72,7 @@ async function policyForUpload(owner, body) {
     throw fail('INVALID_UPLOAD_PURPOSE', 'Choose a supported upload purpose.');
   }
   if (body.purpose === 'artwork' && body.fieldKey === 'product_engraving_artwork') {
-    if (body.ownerContext !== commerceOwnerContext(owner) || !/^[a-f0-9-]{36}$/i.test(body.designKey || '') || ['engravingItemKey','giftBoxId','orderId','requestKey','templateId','templateVersion','checkoutKey'].some(key => body[key] !== undefined)) throw fail('PRODUCT_ENGRAVING_SCOPE_INVALID', 'Your product design session changed.', 409);
-    const product = await loadEligibleProduct(body.productId);
-    if (!productEngravingCapable(product)) throw fail('INVALID_UPLOAD_FIELD', 'This product has no approved engraving surface.');
-    return { acceptedMimeTypes: UPLOAD_MIME_TYPES, maxBytes: 8388608, fieldKey: body.fieldKey };
+    throw fail('PRODUCT_ENGRAVING_RETIRED', 'Product engraving has been discontinued.', 410);
   }
   if (body.designKey !== undefined) throw fail('INVALID_UPLOAD_FIELD', 'This design reference belongs to product engraving only.');
   if (body.purpose === 'engraving_service') {

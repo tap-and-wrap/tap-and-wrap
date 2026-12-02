@@ -15,6 +15,8 @@ import { ComponentOption } from '../models/ComponentOption.js';
 import { User } from '../models/User.js';
 import { Session } from '../models/Session.js';
 import { commerceModels } from '../commerce/models.js';
+import { Occasion } from '../models/Occasion.js';
+import { V12MigrationBatch } from '../models/V12MigrationBatch.js';
 import { websiteModels } from '../website/service.js';
 import { AccountActionToken } from '../models/AccountActionToken.js';
 import { EmailRateWindow } from '../models/EmailRateWindow.js';
@@ -24,7 +26,7 @@ import { assertDatabaseWriteAllowed, DatabaseSafetyError } from './database-safe
 
 export const databaseModels = [...new Set([OrderSettlement, Product, Category, ComponentOption, User, Session, ...commerceModels, ...(env.engravingConfigurationEnabled ? [EngravingServiceConfiguration] : []),
   ...(process.env.CATALOG_MEDIA_UPLOADS_ENABLED === 'true' ? [CatalogMedia] : []),
-  ...websiteModels, AccountActionToken, EmailRateWindow, TrackingConsent, MetaEvent, ...(env.productAliasesEnabled ? [ProductAddress] : []),
+  Occasion, V12MigrationBatch, ...websiteModels, AccountActionToken, EmailRateWindow, TrackingConsent, MetaEvent, ...(env.productAliasesEnabled ? [ProductAddress] : []),
   ...(env.giftBoxBuilderBackendEnabled ? [GiftBoxComponentSetting, GiftBoxFulfillmentPolicyFence, GiftBoxPhysicalPolicy, GiftBoxPolicyPublication, ...(env.giftBoxPersonalizationOptionsEnabled ? [GiftBoxPersonalizationOption] : [])] : [])])];
 
 function sameKeys(required, actual) {

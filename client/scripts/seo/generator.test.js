@@ -5,14 +5,79 @@ import path from 'node:path';
 import { canonicalOrigin, canonicalUrl, publicImageUrl, productMetadata, serializeJsonLd, privatePageTitle } from '../../src/seo/metadata.js';
 import { buildSeoPlan, renderRouteHtml, renderSpaShell, sitemapXml, robotsText, validateCatalog, writeSeoOutput, CLIENT_DIRECTORY } from './generator.js';
 import { handleSeoRequest } from '../../worker/seo-worker.js';
+import { productPrimaryImageSizes, productSeoSignature } from '../../../shared/product-seo.mjs';
+import { stableDigest } from './publication.js';
 
 const origin = 'https://shop.example';
 const template = '<!doctype html><html lang="en"><head><title>Old title</title><meta name="robots" content="noindex"><meta name="description" content="Old"><link rel="canonical" href="https://old.example"><script type="module" src="/assets/app-123.js"></script></head><body><div id="root"></div></body></html>';
 const root = { _id: 'category-main', slug: 'fixture-gifts', name: 'Fixture Gifts', parentId: null, active: true, productCount: 1 };
 const child = { _id: 'category-child', slug: 'fixture-keepsakes', name: 'Fixture Keepsakes', parentId: root._id, active: true, productCount: 1 };
-const product = { routingVersion: 'fixture-owned-revision-v1', _id: 'product-one', slug: 'fixture-product', name: 'Fixture Product', description: 'An isolated fixture description.', pricePiastres: 12345, priceApproved: true, orderingAvailable: true, category: root, subcategory: child, mainImageUrl: 'https://media.example/approved/main.webp', galleryUrls: ['https://media.example/private/secret.webp'], galleryKeys: ['private/secret'], personalization: { secret: 'PRIVATE-CUSTOMER-DATA' }, customization: { privateConfig: true }, updatedAt: '2026-10-09T12:00:00.000Z', seoEligibility: { status: 'ready', published: true, inventoryApproved: true, reviewRequired: false, categoriesActive: true } };
+const product = { commercialCollection:'signature', routingVersion: 'fixture-owned-revision-v1', _id: 'product-one', slug: 'fixture-product', name: 'Fixture Product', description: 'An isolated fixture description.', pricePiastres: 12345, priceApproved: true, orderingAvailable: true, category: root, subcategory: child, mainImageUrl: 'https://media.example/approved/main.webp', galleryUrls: ['https://media.example/private/secret.webp'], galleryKeys: ['private/secret'], personalization: { secret: 'PRIVATE-CUSTOMER-DATA' }, customization: { privateConfig: true }, updatedAt: '2026-10-09T12:00:00.000Z', seoEligibility: { status: 'ready', published: true, inventoryApproved: true, reviewRequired: false, categoriesActive: true } };
 const mediaVerification = { version: 1, source: 'authorized-media-object-verification', objects: [{ approved: true, url: product.mainImageUrl, sha256: 'a'.repeat(64), sizeBytes: 18000, width: 900, height: 900, contentType: 'image/webp', objectVersion: 'fixture-v1', verifiedAt: '2026-01-01T00:00:00Z', validUntil: '2099-01-01T00:00:00Z' }] };
 function catalog(patch = {}) { return { version: 1, source: 'approved-public-catalog', generatedAt: new Date().toISOString(), mediaOrigins: ['https://media.example'], mediaVerification: structuredClone(mediaVerification), products: [structuredClone(product)], categories: [structuredClone(root), structuredClone(child)], checkoutEnabled: false, ...patch }; }
+
+test('Product HTML selects the attested responsive primary image and falls back on live image-set drift', async () => {
+  const input = catalog();
+  const published = input.products[0];
+  published.mainImageResponsive = { width: 900, height: 900, sources: [
+    { url: 'https://media.example/catalog-responsive/fixture-400.webp', width: 400 },
+    { url: 'https://media.example/catalog-responsive/fixture-800.webp', width: 800 },
+    { url: product.mainImageUrl, width: 900 },
+  ] };
+  const options = { siteOrigin: origin, publish: true, catalog: input };
+  const plan = buildSeoPlan(options);
+  const productPath = '/products/fixture-product';
+  const html = plan.routes.get(productPath).body;
+  assert.ok(html.includes('sizes="' + productPrimaryImageSizes + '"'));
+  assert.match(html, /fixture-800\.webp 800w, https:\/\/media\.example\/approved\/main\.webp 900w/);
+  assert.match(html, /width="900" height="900" loading="eager".*fetchpriority="high"/);
+  assert.doesNotMatch(plan.routes.get('/shop').body, /srcset=/);
+  assert.notEqual(productSeoSignature(published), productSeoSignature(product));
+  const drifted = structuredClone(published);
+  drifted.mainImageResponsive.sources.shift();
+  assert.notEqual(productSeoSignature(published), productSeoSignature(drifted));
+
+  const base = path.join(CLIENT_DIRECTORY, 'test-results');
+  await mkdir(base, { recursive: true });
+  const outputDirectory = await mkdtemp(path.join(base, 'seo-responsive-'));
+  try {
+    await writeSeoOutput({ ...options, outputDirectory, template });
+    const manifest = JSON.parse(await readFile(path.join(outputDirectory, 'seo-manifest.json'), 'utf8'));
+    let current = published;
+    const env = {
+      SEO_INDEXING_ENABLED: 'true', SEO_EXPECTED_PUBLICATION_ID: manifest.publication.id,
+      ASSETS: { fetch: async request => new Response(await readFile(path.join(outputDirectory, '.' + new URL(request.url).pathname))) },
+      ADDRESS_SERVICE: { fetch: async () => {
+        return Response.json({ ok: true, data: { version: 1, products: [
+          { requestedPath: productPath, canonicalPath: productPath, seoSignature: stableDigest([productSeoSignature(current), false, product.routingVersion]) },
+        ] } });
+      } },
+    };
+    const request = () => handleSeoRequest(new Request(origin + productPath), env);
+    assert.match(await (await request()).text(), /fixture-800\.webp 800w/);
+    for (current of [drifted, product, { ...published, mainImageUrl: 'https://media.example/new.webp' }]) {
+      const response = await request();
+      assert.match(response.headers.get('x-robots-tag'), /noindex/);
+      assert.doesNotMatch(await response.text(), /fixture-800\.webp|approved\/main\.webp/);
+    }
+  } finally { await rm(outputDirectory, { recursive: true, force: true }); }
+  published.mainImageResponsive.sources[0].url = 'https://foreign.example/invalid.webp';
+  assert.throws(() => buildSeoPlan(options), /Invalid responsive primary image/);
+});
+
+test('curated content renders in the canonical product and discovery pages without indexing filter combinations', () => {
+  const row = { ...product, shortDescription: 'Pink flowers in a round hatbox.',
+    occasionSlugs: ['birthday'], contents: [{ label: 'Flowers', quantity: null }, { label: 'Cards', quantity: 2 }] };
+  const input = catalog({ products: [row], occasions: [{ slug: 'birthday', name: 'Birthday' }, { slug: 'empty', name: 'Empty' }] });
+  const plan = buildSeoPlan({ catalog: input, siteOrigin: origin, publish: true });
+  const detail = plan.routes.get('/products/fixture-product');
+  assert.equal(detail.description, row.shortDescription);
+  assert.match(detail.body, /<li>Flowers<\/li><li>2 &times; Cards<\/li>/);
+  assert.match(detail.body, /width="900" height="900" loading="eager".*fetchpriority="high"/);
+  assert.match(plan.routes.get('/shop').body, /collection=all&amp;occasion=birthday/);
+  assert.doesNotMatch(plan.routes.get('/shop').body, /occasion=empty/);
+  assert.ok(!plan.routes.has('/shop?occasion=birthday'));
+});
 
 function compatibility() {
   return { version: 1, source: 'reviewed-registered-public-product-addresses', origin, generatedAt: new Date(Date.now() - 1000).toISOString(), expiresAt: new Date(Date.now() + 3600_000).toISOString(), products: [{ canonicalPath: '/products/draft-gift', aliases: ['/products/draft-gift-123'] }] };
@@ -342,4 +407,13 @@ test('resolved output guards reject a linked product directory before touching i
     await rm(outputDirectory, { recursive: true, force: true });
     await rm(otherDirectory, { recursive: true, force: true });
   }
+});
+
+test('ordinary gifts stay reachable by category and never fill signature slots or show a nominal sale', () => {
+  const legacy = {...product, compareAtPiastres:20000};
+  delete legacy.commercialCollection;
+  const result = buildSeoPlan({catalog:catalog({products:[legacy]}),siteOrigin:origin,publish:true});
+  assert.doesNotMatch(result.routes.get('/shop').body,/href="\/products\/fixture-product"/);
+  assert.match(result.routes.get('/categories/fixture-gifts').body,/href="\/products\/fixture-product"/);
+  assert.doesNotMatch(result.routes.get('/products/fixture-product').body,/<del>/);
 });

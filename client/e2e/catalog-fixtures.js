@@ -1,10 +1,11 @@
 // Isolated browser fixtures only. No catalog import, database, cart or payment request.
 import { blockExternalRequests } from './network-fixture.js';
+import { initialOccasions } from '../../shared/gifting.mjs';
 export const category = { _id: '111111111111111111111111', name: 'Fixture Gifts', slug: 'fixture-gifts', publicPath: '/categories/fixture-gifts', parentId: null, active: true, featured: true, productCount: 41 };
 export const subcategory = { _id: '222222222222222222222222', name: 'Fixture Keepsakes', slug: 'fixture-keepsakes', publicPath: '/categories/fixture-gifts/fixture-keepsakes', parentId: category._id, active: true, productCount: 41 };
 export const cards = Array.from({ length: 41 }, (_, index) => ({
   _id: String(index + 100).padStart(24, '0'), name: `Fixture Gift ${String(index + 1).padStart(2, '0')}`, slug: `fixture-gift-${index + 1}`,
-  category, subcategory, mainImageUrl: null, pricePiastres: 1000 + index * 100, compareAtPiastres: index === 0 ? 2000 : null,
+  commercialCollection:'signature', occasionSlugs:['birthday'], category, subcategory, mainImageUrl: null, pricePiastres: 1000 + index * 100, compareAtPiastres: index === 0 ? 2000 : null,
   priceApproved: true, orderingAvailable: index !== 2, requiresOptions: index === 1, bestSeller: index < 10, featured: index < 5,
 }));
 export const detail = {
@@ -53,7 +54,11 @@ export async function mockCatalog(page, options = {}) {
     requests.push({ path, params: Object.fromEntries(url.searchParams), method: request.method() });
     const reply = (data, status = 200) => route.fulfill({ status, headers, json: status < 400 ? { ok: true, data } : { ok: false, error: data } });
     if (path === '/tracking/config') return reply({ enabled: false, consent: false });
-    if (path === '/public/site-content') return reply({ about: null, contact: null, policies: {}, faq: [], featuredReviews: [] });
+    if (path === '/public/occasions' || path === '/admin/occasions') return reply({occasions:options.occasions ?? initialOccasions});
+    if (path === '/public/gift-facets') return reply({recipients:['Friend'],contents:['Flowers']});
+    if (path === '/admin/signature-add-ons') return reply({revision:0,maxPerBox:1,items:[],names:{}});
+    if (path === '/admin/add-on-components') return reply({components:[]});
+    if (path === '/public/site-content') return reply({ storefront:options.storefront || {}, about: null, contact: null, policies: {}, faq: [], featuredReviews: [] });
     if (path === '/public/bundles') return reply({ bundles: [] });
     if (/^\/public\/products\/[^/]+\/reviews$/.test(path)) return reply({ reviews: [], pagination: { page: 1, limit: 20, total: 0, pages: 0 } });
     if (path === '/auth/me') return reply({ user: sessionRole ? { id: 'fixture-user', name: 'Fixture User', role: sessionRole } : null });
@@ -78,8 +83,11 @@ export async function mockCatalog(page, options = {}) {
     if (path === '/public/products' || path === '/admin/products' && request.method() === 'GET') {
       if (options.beforeList) await options.beforeList();
       if (options.listError?.()) return reply({ message: 'Fixture service failure' }, 503);
-      let rows = options.empty ? [] : cards.map(item=>options.cardImageUrl?{...item,mainImageUrl:options.cardImageUrl}:item);
+      let rows = options.empty ? [] : (options.products || cards).map(item=>options.cardImageUrl?{...item,mainImageUrl:options.cardImageUrl}:item);
       const query = url.searchParams;
+      if (query.get('collection')) rows = rows.filter(item => item.commercialCollection === query.get('collection'));
+      if (query.get('occasion')) rows = rows.filter(item => item.occasionSlugs?.includes(query.get('occasion')));
+      if (query.has('minPrice') || query.has('maxPrice')) rows = rows.filter(item => item.pricePiastres > 0);
       if (query.get('q')) rows = rows.filter((item) => item.name.toLowerCase().includes(query.get('q').toLowerCase()));
       if (query.get('availability')) rows = rows.filter((item) => item.orderingAvailable === (query.get('availability') === 'available'));
       if (query.get('bestSeller') === 'true') rows = rows.filter(item=>item.orderingAvailable && (options.bestSellerCount !== undefined || item.bestSeller)).slice(0, options.bestSellerCount ?? Number.POSITIVE_INFINITY);

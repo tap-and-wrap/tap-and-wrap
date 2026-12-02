@@ -72,7 +72,7 @@ app.use((err,req,res,next)=>{
  if(err instanceof mongoose.Error.ValidationError)return res.status(400).json({ok:false,error:{code:'VALIDATION_ERROR',message:'Invalid catalog record',details:Object.values(err.errors).map(x=>({field:x.path,message:x.message}))}});
  if(err instanceof mongoose.Error.CastError||err instanceof mongoose.Error.StrictModeError)return res.status(400).json({ok:false,error:{code:'VALIDATION_ERROR',message:'Invalid catalog value'}});
  if(err instanceof mongoose.Error.VersionError)return res.status(409).json({ok:false,error:{code:'EDIT_CONFLICT',message:'The record changed. Reload it before editing; your unsaved changes have not been applied.'}});
- if(err?.status>=400&&err.status<500)return res.status(err.status).json({ok:false,error:{code:err.code||'INVALID_REQUEST',message:err.message,...(Array.isArray(err.details)?{details:err.details.filter(x=>typeof x?.field==='string'&&typeof x?.message==='string').map(x=>({field:x.field,message:x.message}))}:{})}});
+ if(err?.status>=400&&err.status<500)return res.status(err.status).json({ok:false,error:{code:err.code||'INVALID_REQUEST',message:err.message,...(err.code==='DELIVERY_DATE_UNAVAILABLE'&&Array.isArray(err.deliveryChoices)?{deliveryChoices:err.deliveryChoices}:{}),...(Array.isArray(err.details)?{details:err.details.filter(x=>typeof x?.field==='string'&&typeof x?.message==='string').map(x=>({field:x.field,message:x.message}))}:{})}});
  // Driver exceptions can contain connection strings. Never echo their text.
  console.error(JSON.stringify(sanitizedRequestDiagnostic(req)));
  return res.status(500).json({ok:false,error:{code:'SERVER_ERROR',message:'Unexpected server error'}});

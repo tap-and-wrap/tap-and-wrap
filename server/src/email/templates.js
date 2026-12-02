@@ -155,6 +155,8 @@ function customerOrderEmail(event, { title, introduction, snapshot, orderNumber,
       : snapshot.paymentMethod === 'cod' ? 'Cash on Delivery - payment due on delivery.' : state === 'awaiting_verification' ? 'InstaPay - Awaiting verification.' : 'InstaPay - payment pending. Open your order for current instructions.';
   const message = event.event === 'order_received' ? 'Thank you for shopping with Tap & Wrap.' : introduction;
   const facts = [];
+  if (/^\d{4}-\d{2}-\d{2}$/u.test(snapshot.deliveryDate || ''))
+    facts.push((snapshot.deliveryConfirmed ? 'Confirmed delivery date: ' : 'Requested delivery date, awaiting store confirmation: ') + snapshot.deliveryDate);
   // Financial events retain material amounts. The ordinary receipt stays compact.
   if (['payment_confirmed','payment_rejected','refund_recorded','discount_reversed','charge_quoted','charge_accepted','cancelled','order_updated'].includes(event.event)) {
     for (const [key,label] of [['collectedPiastres','Received'],['refundedPiastres','Refunded'],['outstandingPiastres','Outstanding balance']]) if (Number.isSafeInteger(snapshot.financial?.[key])) facts.push(`${label}: ${amount(snapshot.financial[key])}.`);

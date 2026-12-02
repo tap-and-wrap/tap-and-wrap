@@ -1,0 +1,7 @@
+gift-box-cart.spec.js > mixed cart presents one configured gift and protects its message at 1440px
+gift-box-cart.spec.js > mixed cart presents one configured gift and protects its message at 320px
+gift-box-cart.spec.js > mixed cart presents one configured gift and protects its message at 390px
+gift-box-cart.spec.js > mixed cart presents one configured gift and protects its message at 768px
+gift-box-redesign.spec.js > final UX: review backtracking keeps a matching total; changed boxes wait for a new estimate
+gift-box-redesign.spec.js > natural photo prints, depth and soft toys at 320px
+gift-box-redesign.spec.js > natural photo prints, depth and soft toys at 390px

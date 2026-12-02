@@ -1,3 +1,6 @@
+import { publicSignatureAddOns } from '../commerce/signature-add-ons.js';
+import { collectionFilter, commercialCollection, withdrawnIdentity } from './commercial-collection.js';
+import { validateGiftingReferences, visibleOccasion } from './gifting.js';
 import { mergeInventory } from './inventory-input.js';
 import { productBusinessState } from '../../../shared/product-business-state.mjs';
 import { productRoutingVersion } from '../../../shared/product-seo.mjs';
@@ -19,11 +22,12 @@ import { validateCatalogCategoryReferences, fenceCategoryRelation } from './cate
 
 const QUERY_TIMEOUT_MS = 3000;
 const LIST_FIELDS = '_id name slug visibility categoryId subcategoryId mainImageKey pricePiastres compareAtPiastres priceApproved sku inventory.mode inventory.available inventory.quantity inventory.approved featured featuredOrder bestSeller bestSellerOrder createdAt';
-const PUBLIC_LIST_FIELDS = `purchaseSetup ${LIST_FIELDS} status published reviewRequired variants.inventory variants.pricePiastres variants.priceApproved personalization.fields personalization.requiredBeforePurchase customization.enabled`;
-const ADMIN_LIST_FIELDS = `${LIST_FIELDS} __v externalCatalogId catalogRole status published priceApproved inventory.quantity inventory.approved reviewRequired updatedAt`;
+const GIFT_FIELDS = 'commercialCollection catalogSource.mainCategory catalogSource.subcategory externalCatalogId shortDescription contents recipientTags';
+const PUBLIC_LIST_FIELDS = `${GIFT_FIELDS} purchaseSetup ${LIST_FIELDS} status published reviewRequired variants.inventory variants.pricePiastres variants.priceApproved personalization.fields personalization.photoSpaces personalization.acceptCustomerPhotos personalization.requiredBeforePurchase personalization.optionalTextEnabled customization.enabled`;
+const ADMIN_LIST_FIELDS = `occasionSlugs addOnEligible ${LIST_FIELDS} __v externalCatalogId catalogRole status published priceApproved inventory.quantity inventory.approved reviewRequired updatedAt`;
 // Never mix a parent and its dotted child in a MongoDB projection (Path collision).
-const PUBLIC_DETAIL_FIELDS = `productEngraving purchaseSetup ${LIST_FIELDS} status published reviewRequired description galleryKeys variants personalization customization updatedAt`;
-const ADMIN_DETAIL_FIELDS = `purchaseSetup ${ADMIN_LIST_FIELDS} productEngraving productEngravingRevision description galleryKeys variants personalization customization engravingRequest merchantReviewNotes reviewReasons variantSourceNotes catalogConfidence`;
+const PUBLIC_DETAIL_FIELDS = `${GIFT_FIELDS} occasionSlugs addOnMode addOnMaxPerBox addOnProductIds addOnComponentIds purchaseSetup ${LIST_FIELDS} status published reviewRequired description galleryKeys variants personalization customization updatedAt`;
+const ADMIN_DETAIL_FIELDS = `catalogSource commercialCollection occasionSlugs recipientTags shortDescription contents addOnMode addOnMaxPerBox addOnEligible addOnProductIds addOnComponentIds purchaseSetup ${ADMIN_LIST_FIELDS} productEngraving productEngravingRevision description galleryKeys variants personalization customization engravingRequest merchantReviewNotes reviewReasons variantSourceNotes catalogConfidence`;
 const CATEGORY_FIELDS = '_id name slug parentId imageKey active featured order createdAt updatedAt __v';
 const SORTS = {
   featured: { featured: -1, featuredOrder: 1, createdAt: -1, _id: -1 },
@@ -68,7 +72,7 @@ async function activeCategories() {
   return { mainIds, childIds: children.map((category) => category._id), childGroups, identities, publicPaths };
 }
 
-async function visibleProductFilter(categories) {
+export async function visibleProductFilter(categories) {
   const { mainIds, childGroups } = categories ?? await activeCategories();
   return {
     $and: [
@@ -138,6 +142,14 @@ async function filtersForQuery(query, admin) {
     if (query.inventoryMode !== undefined) filters['inventory.mode'] = query.inventoryMode;
     if (query.available !== undefined) filters['inventory.available'] = query.available;
   }
+  if (query.collection) (filters.$and ??= []).push(collectionFilter(query.collection));
+  if (query.occasion) {
+    filters.occasionSlugs = query.occasion;
+    if (!admin && !await visibleOccasion(query.occasion)) filters._id = { $in: [] };
+  }
+  if (query.recipient) filters.recipientTags = query.recipient;
+  if (query.content) filters['contents.label'] = query.content;
+  if (admin && query.addOnEligible !== undefined) filters.addOnEligible = query.addOnEligible;
   return filters;
 }
 
@@ -167,7 +179,7 @@ export async function listProducts(query, { admin = false } = {}) {
   const { pricePiastres: _priceBounds, ...rangeFilters } = filters;
   const rangeFilter = admin ? { $and: [rangeFilters, { pricePiastres: { $type: 'number' } }] } : { $and: [visibility, rangeFilters, approvedProductPriceFilter()] };
   const priceSort = !admin && ['price_asc', 'price_desc'].includes(query.sort);
-  const discoverySort = !admin && ['discovery', 'featured'].includes(query.sort ?? 'featured') && !query.q && !query.category && !query.subcategory && !query.availability
+  const discoverySort = !admin && !query.collection && ['discovery', 'featured'].includes(query.sort ?? 'featured') && !query.q && !query.category && !query.subcategory && !query.availability
     && query.minPrice === undefined && query.maxPrice === undefined && query.featured === undefined && query.bestSeller === undefined;
   const projection = Object.fromEntries(PUBLIC_LIST_FIELDS.split(' ').map(field => [field, 1]));
   const stages = discoverySort ? [
@@ -192,7 +204,7 @@ export async function listProducts(query, { admin = false } = {}) {
     .then(products => Product.populate(products, [{ path: 'categoryId', select: 'name slug active' }, { path: 'subcategoryId', select: 'name slug active' }]))
     : Product.find(filter).select(admin ? `${ADMIN_LIST_FIELDS} purchaseSetup variants.inventory variants.priceApproved variants.pricePiastres personalization` : PUBLIC_LIST_FIELDS)
       .populate(admin ? [] : [{ path: 'categoryId', select: 'name slug active' }, { path: 'subcategoryId', select: 'name slug active' }])
-      .sort(SORTS[query.sort === 'discovery' ? 'featured' : query.sort ?? 'newest']).skip(pagination.skip).limit(pagination.limit).lean().maxTimeMS(QUERY_TIMEOUT_MS);
+      .sort(!admin && query.collection && (!query.sort || query.sort === 'featured') ? {featured:-1,bestSeller:-1,featuredOrder:1,bestSellerOrder:1,_id:1} : SORTS[query.sort === 'discovery' ? 'featured' : query.sort ?? 'newest']).skip(pagination.skip).limit(pagination.limit).lean().maxTimeMS(QUERY_TIMEOUT_MS);
   const [products, total, priceRanges] = await Promise.all([
     productsQuery,
     Product.countDocuments(filter).maxTimeMS(QUERY_TIMEOUT_MS),
@@ -212,7 +224,16 @@ export async function listProducts(query, { admin = false } = {}) {
   };
 }
 
-export async function getPublicProduct(slugValue, { includeRelated = true, includeRoutingVersion = false } = {}) {
+export async function giftFacets() {
+  const visible = await visibleProductFilter();
+  const values = async field => Product.aggregate([
+    {$match: visible}, {$unwind: '$' + field.split('.')[0]}, {$group:{_id:'$' + field}},
+    {$match:{_id:{$type:'string',$ne:''}}}, {$sort:{_id:1}},
+  ]).option({maxTimeMS:QUERY_TIMEOUT_MS}).then(rows => rows.map(row => row._id));
+  const [recipients, contents] = await Promise.all([values('recipientTags'), values('contents.label')]);
+  return { recipients, contents };
+}
+export async function getPublicProduct(slugValue, { includeRelated = true, includeRoutingVersion = false, includeSignatureAddOns = true } = {}) {
   const graph = await activeCategories();
   const visibility = await visibleProductFilter(graph);
   const product = await Product.findOne({ $and: [visibility, await productIdentityFilter(slugValue)] })
@@ -226,13 +247,14 @@ export async function getPublicProduct(slugValue, { includeRelated = true, inclu
     .lean().maxTimeMS(QUERY_TIMEOUT_MS) : [];
   const detail = publicProductDetail(product);
   for (const key of ['category', 'subcategory']) if (detail[key]) detail[key].publicPath = graph.publicPaths.get(String(detail[key]._id));
-  return { ...(await attachProductPaths([detail]))[0], ...(includeRoutingVersion ? { routingVersion: productRoutingVersion(product) } : {}), relatedProducts: await attachProductPaths(related.map(publicProductCard)) };
+  return { ...(await attachProductPaths([detail]))[0], ...(includeSignatureAddOns && detail.commercialCollection === 'signature' ? { signatureAddOns: await publicSignatureAddOns(product) } : {}), ...(includeRoutingVersion ? { routingVersion: productRoutingVersion(product) } : {}), relatedProducts: await attachProductPaths(related.map(publicProductCard)) };
 }
 
 export async function getAdminProduct(id, { session } = {}) {
   const product = await Product.findById(id).select(ADMIN_DETAIL_FIELDS).session(session || null).lean().maxTimeMS(QUERY_TIMEOUT_MS);
   if (!product) throw catalogError(404, 'PRODUCT_NOT_FOUND', 'Product not found');
-  return adminRevision(product);
+  const choices = product.addOnProductIds?.length ? await Product.find({_id:{$in:product.addOnProductIds}}).select('name').session(session || null).lean().maxTimeMS(QUERY_TIMEOUT_MS) : [];
+  return { ...adminRevision(product), addOnProductNames:Object.fromEntries(choices.map(item => [String(item._id),item.name])), commercialCollection: commercialCollection(product) };
 }
 
 // Restore the existing production/staging authenticated admin preview contract.
@@ -293,6 +315,7 @@ async function catalogTransaction(work, attempt = 0) {
 }
 
 export async function createProduct(input, { actor } = {}) {
+  if (input.productEngraving || input.engravingRequest?.enabled) throw catalogError(410, 'PRODUCT_ENGRAVING_RETIRED', 'Product engraving has been discontinued.');
   input = ownerProductInput(input);
   assertDatabaseWriteAllowed(Product.db, env);
   return catalogTransaction(async (session) => {
@@ -301,8 +324,8 @@ export async function createProduct(input, { actor } = {}) {
     else if (input.personalization) delete input.personalization.customerPhotosVersion;
     if (input.personalization?.photoSpaces?.length) input.personalization.photoSpacesVersion = 1;
     else if (input.personalization) delete input.personalization.photoSpacesVersion;
-    if (input.productEngraving) { if (input.productEngraving.mode !== 'text' && !input.galleryKeys?.includes(input.productEngraving.imageKey)) throw catalogError(400, 'INVALID_ENGRAVING_SURFACE', 'Select a surface from this product gallery.'); input.productEngraving = { ...input.productEngraving, version: 1 }; }
     const product = new Product(input);
+    await validateGiftingReferences(input, product._id, session);
     if (input.inventory) product.inventory = mergeInventory(undefined, input.inventory);
     if (input.variants) product.variants = normalizeVariants([], input.variants);
     assertDatabaseWriteAllowed(Product.db, env);
@@ -315,12 +338,15 @@ export async function createProduct(input, { actor } = {}) {
 }
 
 export async function updateProduct(id, input, { actor } = {}) {
+  if (input.productEngraving || input.engravingRequest?.enabled) throw catalogError(410, 'PRODUCT_ENGRAVING_RETIRED', 'Product engraving has been discontinued.');
   assertDatabaseWriteAllowed(Product.db, env);
   return catalogTransaction(async (session) => {
   const product = await Product.findById(id).session(session).maxTimeMS(QUERY_TIMEOUT_MS);
   if (!product) throw catalogError(404, 'PRODUCT_NOT_FOUND', 'Product not found');
   await prepareAdminRevision(product, input.expectedRevision, { session });
   const beforeRevision = revisionOf(product);
+  if (product.externalCatalogId === withdrawnIdentity && input.visibility === 'public') throw catalogError(400, 'WITHDRAWN_PRODUCT', 'This catalogue identity is permanently withdrawn.');
+  await validateGiftingReferences(input, id, session);
   input = ownerProductInput(input, product);
   await validateCatalogCategoryReferences(input.categoryId ?? product.categoryId, input.subcategoryId !== undefined ? input.subcategoryId : product.subcategoryId,
     { session, fence: input.categoryId !== undefined || input.subcategoryId !== undefined });
@@ -338,7 +364,6 @@ export async function updateProduct(id, input, { actor } = {}) {
       patch.productEngraving = { ...patch.productEngraving, version: patch.productEngravingRevision };
     }
   }
-  if (patch.galleryKeys && product.productEngraving && product.productEngraving.mode !== 'text' && !Object.hasOwn(patch, 'productEngraving') && !patch.galleryKeys.includes(product.productEngraving.imageKey)) throw catalogError(400, 'INVALID_ENGRAVING_SURFACE', 'Choose another engraving surface before removing its gallery image.');
   if (patch.personalization) {
     const current = product.personalization?.toObject() || {};
     const spaces = patch.personalization.photoSpaces ?? current.photoSpaces;

@@ -9,9 +9,11 @@ export const CATALOG_SORTS = [
   { value: 'name_desc', label: 'Name Z–A' },
 ];
 
+const egpFormatter = new Intl.NumberFormat('en-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 2 });
+
 export function formatCatalogPrice(piastres) {
   if (!Number.isSafeInteger(piastres) || piastres < 0) return 'Price unavailable';
-  return new Intl.NumberFormat('en-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 2 }).format(piastres / 100);
+  return egpFormatter.format(piastres / 100);
 }
 
 export function egpToPiastres(value) {
@@ -37,6 +39,10 @@ export function readCatalogParams(searchParams) {
   const requestedSort = searchParams.get('sort');
   const sort = !requestedSort || requestedSort === 'discovery' ? 'featured' : requestedSort;
   return {
+    collection: ['signature','other','all'].includes(searchParams.get('collection')) ? searchParams.get('collection') : '',
+    occasion: searchParams.get('occasion') || '',
+    recipient: searchParams.get('recipient') || '',
+    content: searchParams.get('content') || '',
     q: (searchParams.get('q') || '').trim().slice(0, 100),
     category: searchParams.get('category') || '',
     subcategory: searchParams.get('subcategory') || '',
@@ -51,6 +57,25 @@ export function readCatalogParams(searchParams) {
 
 export function catalogApiParams(params) {
   return Object.fromEntries(Object.entries(params).filter(([, value]) => value !== '' && value !== undefined && value !== null));
+}
+
+export function productListParams(params) {
+  return { includePriceRange: false, ...params, limit: Math.min(params.limit ?? 20, 20) };
+}
+
+export function readShopRoute(searchParams, lockedCategory, lockedSubcategory) {
+  const params = readCatalogParams(searchParams);
+  if (lockedCategory) {
+    params.category = lockedCategory;
+    params.subcategory = lockedSubcategory || '';
+  } else if (params.subcategory) {
+    // A legacy Shop subcategory is a visible category selection.
+    params.category = params.subcategory;
+    params.subcategory = '';
+  }
+  const collection = params.collection || (params.category || params.q || params.occasion ? 'all' : 'signature');
+  params.collection = collection === 'all' ? '' : collection;
+  return { params, collection, priceErrors: catalogPriceErrors(searchParams) };
 }
 
 // URL bounds are integer piastres, while the editor holds decimal EGP strings.
@@ -72,7 +97,7 @@ export function catalogPriceErrors(searchParams) {
 
 export function applyCatalogFilters(searchParams, filters) {
   const next = new URLSearchParams(searchParams);
-  for (const key of ['category', 'subcategory', 'availability', 'minPrice', 'maxPrice']) {
+  for (const key of ['category', 'subcategory', 'availability', 'minPrice', 'maxPrice','occasion','recipient','content']) {
     if (filters[key] === '' || filters[key] === undefined) next.delete(key);
     else next.set(key, String(filters[key]));
   }

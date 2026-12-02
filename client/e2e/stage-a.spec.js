@@ -7,10 +7,8 @@ for (const width of [390, 1440]) test(`Stage A storefront and all reviews at ${w
   await page.setViewportSize({width,height:900}); await mockCatalog(page); await page.goto('/');
   await expect(page.locator('#home-hero-heading')).toBeVisible();
   await expect(page.getByTestId('ribbon-opening')).toHaveCount(0);
-  const hero=await page.locator('.home-media-hero').boundingBox();
-  expect(hero.height).toBeCloseTo(900*(width<768?.59:.65),0);
-  expect(hero.y+hero.height).toBeLessThan(850);
-  const first=page.locator('.review-marquee-group').first();
+  await expect(page.locator('.studio-hero-picture img')).toBeVisible();
+  const first=page.locator('.studio-quotes');
   await expect(first.locator('.testimonial-card')).toHaveCount(12);
   expect(await first.locator('.testimonial-card').evaluateAll(nodes=>nodes.map(n=>n.dataset.reviewId))).toEqual(ownerFeaturedReviews.map(r=>r.id));
   await page.screenshot({path:info.outputPath('home.png')});
@@ -19,7 +17,7 @@ for (const width of [390, 1440]) test(`Stage A storefront and all reviews at ${w
     const dialog=page.getByRole('dialog',{name:'Main menu'}); await expect(dialog).toBeVisible();
     await dialog.evaluate(async node => { await Promise.all(node.getAnimations({subtree:true}).map(animation => animation.finished.catch(() => {}))); });
     await expect(dialog.locator('.drawer-header')).toHaveCSS('border-bottom-width','1px');
-    await expect(dialog.locator('.drawer-header')).toHaveCSS('border-bottom-color','rgb(234, 218, 213)');
+    await expect(dialog.locator('.drawer-header')).toHaveCSS('border-bottom-color','rgb(234, 223, 214)');
     await expect(dialog.locator('.drawer-logo img')).toHaveAttribute('src','/tap-wrap-logo.webp');
     await expect(dialog.locator('.drawer-account')).toBeVisible();
     await page.screenshot({path:info.outputPath('menu.png')});
@@ -37,14 +35,22 @@ for (const width of [390, 1440]) test(`Stage A storefront and all reviews at ${w
 });
 
 test('approved designer image configuration selects responsive sources with eager loading', async ({page}) => {
-  await mockCatalog(page);
-  const image={approved:true,src:'/media/tap-wrap-desktop-hero-poster.webp',mobileSrc:'/media/tap-wrap-mobile-hero-poster.webp',alt:'Test configuration using the existing approved posters'};
-  await page.route('**/src/content/developer-content.js*',route=>route.fulfill({contentType:'application/javascript',body:`export const developerContent = ${JSON.stringify({heroImage:image})};`}));
+  const image={src:'/media/tap-wrap-desktop-hero-poster.webp',mobileSrc:'/media/tap-wrap-mobile-hero-poster.webp'};
+  const original='/media/tap-wrap-laser-engraving-poster.webp';
+  await mockCatalog(page,{storefront:{desktopHeroUrl:image.src,mobileHeroUrl:image.mobileSrc,heroAlt:'A wrapped gift'},cardImageUrl:original});
   await page.setViewportSize({width:390,height:900});await page.goto('/');
-  const poster=page.locator('.hero-picture img'); await expect(poster).toHaveAttribute('fetchpriority','high');
+  const poster=page.locator('.studio-hero-picture img'); await expect(poster).toHaveAttribute('fetchpriority','high');
   await expect(poster).toHaveAttribute('loading','eager');
-  await expect.poll(()=>poster.evaluate(node=>new URL(node.currentSrc).pathname)).toBe(image.mobileSrc);
+  const currentImage = () => poster.evaluate(node => node.complete && node.naturalWidth ? new URL(node.currentSrc).pathname : null);
+  await expect.poll(currentImage).toBe(image.mobileSrc);
+  await expect(poster).toHaveAttribute('alt','A wrapped gift');
   await page.setViewportSize({width:1440,height:900});
-  await expect.poll(()=>poster.evaluate(node=>new URL(node.currentSrc).pathname)).toBe(image.src);
+  await expect.poll(currentImage).toBe(image.src);
+  await page.route('**/media/tap-wrap-desktop-hero-poster.webp', route => route.abort());
+  await page.reload();
+  await expect.poll(currentImage).toBe(original);
+  await page.route('**'+original, route => route.abort());
+  await page.reload();
+  await expect.poll(currentImage).toBe('/media/tap-wrap-gift-box-poster.webp');
   await expect(page.locator('.hero-film video')).toHaveCount(0);
 });

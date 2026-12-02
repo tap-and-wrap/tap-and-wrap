@@ -1,8 +1,11 @@
+import { productPrimaryImageSizes } from '../../../shared/product-seo.mjs';
+import CatalogImage from '../components/CatalogImage.jsx';
+import { productEnquiryUrl } from '../utils/contact.js';
+import CatalogDialog from '../components/CatalogDialog.jsx';
+import SignatureExtras, { extrasAmount } from '../commerce/SignatureExtras.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import ProductPhotoPurchase from '../product-photos/ProductPhotoPurchase.jsx';
 import { positiveProductPrice } from '../../../shared/product-business-state.mjs';
-import { lazy, Suspense } from 'react';
-const ProductEngravingBuilder = lazy(() => import('../product-engraving/ProductEngravingBuilder.jsx'));
 import Select from '../components/form/Select.jsx';
 import ProductPersonalizationDialog from '../commerce/ProductPersonalizationDialog.jsx';
 import PersonalizationSummary from '../commerce/PersonalizationSummary.jsx';
@@ -15,7 +18,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
-import { getProduct } from '../services/catalog.js';
+import { productDetailQuery } from '../services/public-route-queries.js';
 import ProductCard from '../components/ProductCard.jsx';
 import { formatCatalogPrice, variantLabel } from '../utils/catalog.js';
 import { useCart } from '../commerce/CartContext.jsx';
@@ -46,10 +49,8 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
   const [complete, setComplete] = useState(draft.complete);
   const location = useLocation();
   const photoEditId = new URLSearchParams(location.search).get('photoEdit');
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [photoBuying, setPhotoBuying] = useState(Boolean(photoEditId));
-  const [personalPhotosSelected, setPersonalPhotosSelected] = useState(false);
-  const editEngravingId = new URLSearchParams(location.search).get('engravingEdit');
-  const [engravingOpen, setEngravingOpen] = useState(Boolean(editEngravingId));
   const [customizing, setCustomizing] = useState(false);
   const uncertain = Boolean(draft.request);
   function setPersonalization(values) {
@@ -62,18 +63,23 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
   const adding = Boolean(draft.busy);
   const [uploadStatus, setUploadStatus] = useState('');
   const [failedImages, setFailedImages] = useState([]);
-  const [activeImage, setActiveImage] = useState(0);
+  const [inspection, setInspection] = useState(false);
+  const [extras, setExtras] = useState(draft.extras || []);
+  const [activeImage, setActiveImage] = useState(() => {
+    const index = preview ? (product.gallerySlots || []).findIndex(slot => slot.isMain) : (product.galleryUrls || []).indexOf(product.mainImageUrl);
+    return index < 0 ? product.galleryUrls?.length && product.mainImageUrl ? product.galleryUrls.length : 0 : index;
+  });
   const thumbnailStrip = useRef(null), imageSwipe = useRef(null);
   const [variantKey, setVariantKey] = useState(draft.variantKey || '');
   const [quantity, setQuantity] = useState(draft.quantity || 1);
-  useEffect(() => { draft.variantKey = variantKey; draft.quantity = quantity; }, [draft, variantKey, quantity]);
+  useEffect(() => { draft.variantKey = variantKey; draft.quantity = quantity; draft.extras = extras; }, [draft, variantKey, quantity, extras]);
   const [showSticky, setShowSticky] = useState(false);
   const purchaseRef = useRef(null);
   const variantId = useId();
   const quantityId = useId();
   const images = preview && product.gallerySlots?.length
     ? product.gallerySlots.map((slot) => ({ ...slot }))
-    : [...new Set([product.mainImageUrl, ...(product.galleryUrls || [])].filter(Boolean))].map((url, index) => ({ url, position: index + 1, isMain: index === 0 }));
+    : [...(product.galleryUrls || []), ...(!(product.galleryUrls || []).includes(product.mainImageUrl) && product.mainImageUrl ? [product.mainImageUrl] : [])].map((url, index) => ({ url, position: index + 1, isMain: url === product.mainImageUrl }));
   const selectedImage = images[activeImage] || images[0];
   function changeImage(index) {
     const next = (index + images.length) % images.length;
@@ -92,19 +98,46 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
   const outOfStock = approvedPrice && (variant ? variant.inventory?.quantity === 0 && product.businessState !== 'confirm_stock' : product.businessState === 'out_of_stock');
   const enquiryRequired = !preview && !outOfStock && (product.browseOnly === true || !approvedPrice || product.orderingAvailable !== true || variant?.orderingAvailable === false);
   const orderingAvailable = !preview && !enquiryRequired && approvedPrice && product.orderingAvailable === true && (!variant || variant.orderingAvailable === true);
-  const enquiryUrl = `https://wa.me/201508216472?text=${encodeURIComponent(`Hello Tap & Wrap, please confirm the price and availability of ${product.name}: https://tapandwrap.net${productHref(product)}`)}`;
+  const enquiryUrl = productEnquiryUrl(product, extras.flatMap(row => {
+    const match = product.signatureAddOns?.items.find(item => item.kind === row.kind && item.id === row.id && (item.variantKey || null) === (row.variantKey || null));
+    return match?.available ? [[row.quantity + ' × ' + match.name, match.variantLabel].filter(Boolean).join(' · ')] : [];
+  }));
   const maximumQuantity = quantityLimit(variant?.inventory || product.inventory);
   const displayPrice = approvedPrice ? formatCatalogPrice(price) : 'Price on Request';
   const personalizationFields = product.personalization?.fields || [];
   const requiresPersonalization = product.personalization?.requiredBeforePurchase === true;
   const personalizationValid = !Object.keys(validateConfiguredFields(personalizationFields, personalization)).length;
-  const canCustomize = !requiresPersonalization && !preview && product.customization?.enabled === true && Boolean(product.customization?.templateId) && Boolean(product.customization?.serviceKind);
+  const canCustomize = !requiresPersonalization && !preview && product.customization?.enabled === true && Boolean(product.customization?.templateId) && Boolean(product.customization?.serviceKind) && product.customization.serviceKind !== 'laser_engraving';
 
   useEffect(() => {
-    if (preview || !purchaseRef.current || typeof IntersectionObserver === 'undefined') return undefined;
-    const observer = new IntersectionObserver(([entry]) => setShowSticky(!entry.isIntersecting && entry.boundingClientRect.top < 0), { threshold: 0 });
-    observer.observe(purchaseRef.current);
-    return () => observer.disconnect();
+    const form = purchaseRef.current;
+    if (preview || !form) return undefined;
+    let frame = 0;
+    let measured = false;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      measured = true;
+      setShowSticky(form.getBoundingClientRect().bottom <= 0);
+    };
+    const schedule = () => { if (measured && !frame) frame = requestAnimationFrame(measure); };
+    const intersection = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(schedule);
+    // Initial ResizeObserver delivery follows layout, including restored scroll.
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    intersection?.observe(form);
+    resize?.observe(form);
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    window.addEventListener('pageshow', schedule);
+    if (!resize) frame = requestAnimationFrame(measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      intersection?.disconnect();
+      resize?.disconnect();
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('pageshow', schedule);
+    };
   }, [preview]);
 
   const focusOptions = () => {
@@ -116,6 +149,7 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
   async function addProduct(event) {
     event.preventDefault();
     if (preview || adding || draft.busy || cart.pending || !orderingAvailable || !sessionReady) return;
+    if (photoBusy) return;
     if (photoBuying) { purchaseRef.current.querySelector('[data-photo-add]')?.click(); return; }
     if (requiresPersonalization && (!complete || !personalizationValid) && !draft.request) { setCustomizing(true); return; }
     const errors = validateConfiguredFields(personalizationFields, personalization);
@@ -127,7 +161,7 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
     try {
       if (!draft.request) {
         const fields = await uploadConfiguredFields(personalization, personalizationFields, { productId: product._id, onProgress: setUploadStatus, cache: draft.uploads }, uploadedIds);
-        draft.request = { operationKey: crypto.randomUUID(), productId: product._id, variantKey: variant?.key || null, quantity, personalization: fields, ...(product.personalization?.acceptCustomerPhotos === true ? { photoSelection: { contractVersion: 'product-photos-v2', mode: 'as_is', configurationVersion: product.personalization.customerPhotosVersion } } : {}) };
+        draft.request = { operationKey: crypto.randomUUID(), productId: product._id, variantKey: variant?.key || null, quantity, personalization: fields, ...(extras.length ? { addOns: extras } : {}), ...(product.personalization?.acceptCustomerPhotos === true ? { photoSelection: { contractVersion: 'product-photos-v2', mode: 'as_is', configurationVersion: product.personalization.customerPhotosVersion } } : {}) };
       }
       setUploadStatus('Verifying price and adding your item…');
       await cart.add(draft.request, document.querySelector('.product-main-image img'));
@@ -144,7 +178,8 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
   const Container = embedded ? 'div' : 'main';
   const ProductHeading = embedded ? 'h2' : 'h1';
   return (
-    <Container className={`catalog-product-page ${embedded ? 'admin-preview-product' : ''} ${showSticky ? 'catalog-product-with-sticky' : ''}`}>
+    // Reserve the sticky clearance before restoring a saved scroll position.
+    <Container className={`catalog-product-page ${embedded ? 'admin-preview-product' : ''} ${preview ? '' : 'catalog-product-with-sticky'}`}>
       {previewNotice}
       <nav className="product-breadcrumbs" aria-label="Breadcrumb">
         <Link to={preview ? '/admin/products' : '/shop'}>{preview ? 'Admin products' : 'Shop'}</Link>
@@ -158,23 +193,26 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
             onPointerDown={event => { if (event.pointerType !== 'mouse' && !event.target.closest('button')) imageSwipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY }; }}
             onPointerCancel={() => { imageSwipe.current = null; }}
             onPointerUp={event => { const start = imageSwipe.current; imageSwipe.current = null; if (!start || start.id !== event.pointerId || images.length < 2) return; const dx = event.clientX - start.x, dy = event.clientY - start.y; if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.5) changeImage(activeImage + (dx < 0 ? 1 : -1)); }}>
-            {selectedImage?.url && !failedImages.includes(selectedImage.url) ? <img src={selectedImage.url} alt={`${product.name}${activeImage ? `, image ${activeImage + 1}` : ''}`} width="900" height="900" loading="eager" fetchPriority="high" decoding="async" onError={() => setFailedImages((previous) => [...previous, selectedImage.url])} />
+            {selectedImage?.url && !failedImages.includes(selectedImage.url) ? <CatalogImage responsive={product.galleryResponsive?.[selectedImage.url] || (selectedImage.isMain ? product.mainImageResponsive : null)} sizes={productPrimaryImageSizes} src={selectedImage.url} alt={`${product.name}${activeImage ? `, image ${activeImage + 1}` : ''}`} width="900" height="900" loading="eager" fetchPriority={selectedImage.isMain || !product.mainImageUrl && activeImage === 0 ? 'high' : 'auto'} decoding="async" onError={() => setFailedImages((previous) => [...previous, selectedImage.url])} />
               : <span className="catalog-image-placeholder">{preview ? selectedImage ? `${selectedImage.isMain ? 'Main image · ' : ''}Image ${selectedImage.position} · Media not configured` : 'No image references recorded' : 'Image coming soon'}</span>}
+            {selectedImage?.url && !failedImages.includes(selectedImage.url) && <button type="button" className="product-image-inspect" onClick={() => setInspection(true)}>View full image</button>}
             {!preview && !enquiryRequired && product.bestSeller === true && <span className="product-image-badge">Best Seller</span>}
             {images.length > 1 && <><button type="button" className="product-gallery-arrow is-previous" aria-label="Previous product image" onClick={() => changeImage(activeImage - 1)}><ChevronLeft size={22} aria-hidden="true"/></button><button type="button" className="product-gallery-arrow is-next" aria-label="Next product image" onClick={() => changeImage(activeImage + 1)}><ChevronRight size={22} aria-hidden="true"/></button></>}
           </div>
           {images.length > 1 && <div ref={thumbnailStrip} className="product-thumbnails" aria-label="Choose product image">
-            {images.map((image, index) => <button key={preview ? image.position : image.url} type="button" className={activeImage === index ? 'is-active' : ''} aria-label={`View image ${image.position}${preview && image.isMain ? ' (main)' : ''}`} aria-pressed={activeImage === index} onClick={() => changeImage(index)}>{image.url ? <img src={image.url} alt="" width="100" height="100" loading="lazy" decoding="async" /> : <span className="product-preview-thumbnail">Image {image.position}{image.isMain && <small>Main</small>}</span>}</button>)}
+            {images.map((image, index) => <button key={image.position} type="button" className={activeImage === index ? 'is-active' : ''} aria-label={`View image ${image.position}${preview && image.isMain ? ' (main)' : ''}`} aria-pressed={activeImage === index} onClick={() => changeImage(index)}>{image.url ? <CatalogImage defer responsive={product.galleryResponsive?.[image.url]} sizes="72px" src={image.url} alt="" width="72" height="72" loading="lazy" decoding="async" /> : <span className="product-preview-thumbnail">Image {image.position}{image.isMain && <small>Main</small>}</span>}</button>)}
           </div>}
         </section>
         <section className="product-summary" aria-labelledby="product-title">
           {product.category?.name && <p className="catalog-eyebrow">{product.category.name}</p>}
           <ProductHeading id="product-title">{product.name}</ProductHeading>
-          <p className="catalog-price product-price"><span>{displayPrice}</span>{approvedPrice && Number.isSafeInteger(product.compareAtPiastres) && product.compareAtPiastres > price && <del>{formatCatalogPrice(product.compareAtPiastres)}</del>}</p>
-          <p className={`product-stock-status ${orderingAvailable ? '' : 'is-unavailable'}`}>{preview ? 'Preview only · Ordering disabled' : outOfStock ? 'Out of Stock' : enquiryRequired ? approvedPrice ? 'Online purchase unavailable · Enquire on WhatsApp' : 'Price and availability on request' : orderingAvailable ? (variant?.inventory || product.inventory)?.mode === 'made_to_order' ? '' : 'Available' : 'Currently unavailable'}</p>
+          <p className="catalog-price product-price"><span>{displayPrice}</span></p>
+          <p className={`product-stock-status ${orderingAvailable ? '' : 'is-unavailable'}`}>{preview ? 'Preview only · Ordering disabled' : outOfStock ? 'Out of Stock' : enquiryRequired ? approvedPrice ? 'Online purchase unavailable · Enquire on WhatsApp' : 'Price and availability on request' : orderingAvailable ? (variant?.inventory || product.inventory)?.mode === 'made_to_order' ? 'Made by Request' : 'Available' : 'Currently unavailable'}</p>
+          {product.shortDescription && <p className="product-intro">{product.shortDescription}</p>}
+          {product.contents?.length > 0 && <section className="product-contents" aria-label="What's inside"><h2>What&apos;s inside</h2><ul>{product.contents.map((item, index) => <li key={index}>{item.label}{item.quantity > 1 && <span> × {item.quantity}</span>}</li>)}</ul></section>}
           <form ref={purchaseRef} className="product-purchase-section" aria-label="Product options" onSubmit={addProduct} noValidate aria-busy={adding}>
             {variants.length > 0 && <div className="commerce-field"><label htmlFor={variantId}>Choose size / color</label>
-              <Select id={variantId} value={variantKey} disabled={adding || uncertain} {...fieldErrorProps(variantId, fieldErrors.variant)} required onChange={(event) => {
+              <Select id={variantId} value={variantKey} disabled={adding || uncertain || photoBusy} {...fieldErrorProps(variantId, fieldErrors.variant)} required onChange={(event) => {
                 const nextKey = event.target.value;
                 const nextVariant = variants.find((item) => item.key === nextKey);
                 setVariantKey(nextKey);
@@ -185,24 +223,25 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
               </Select>
               <FieldError id={variantId}>{fieldErrors.variant}</FieldError>
             </div>}
-            {!requiresPersonalization && personalizationFields.length > 0 && <fieldset className="product-personalization"><legend>Personalize your gift</legend><ConfiguredFields fields={personalizationFields} values={personalization} onChange={setPersonalization} errors={fieldErrors} disabled={preview || adding || uncertain || enquiryRequired} /></fieldset>}
+            {!photoEditId && !requiresPersonalization && personalizationFields.length > 0 && <fieldset className="product-personalization"><legend>Personalize your gift</legend><p>Text personalization is free.</p><ConfiguredFields fields={personalizationFields} values={personalization} onChange={setPersonalization} errors={fieldErrors} disabled={preview || adding || uncertain || photoBusy || enquiryRequired} /></fieldset>}
+            {!preview && !photoEditId && <SignatureExtras configuration={product.signatureAddOns} selected={extras} onChange={setExtras} disabled={adding || uncertain} enquiry={!orderingAvailable}/>}
+            {orderingAvailable && extras.length > 0 && <p className="product-estimate" aria-live="polite">Estimated total <strong>{formatCatalogPrice((price + extrasAmount(product.signatureAddOns?.items || [], extras)) * quantity)}</strong></p>}
             <div className="product-quantity-row">
               <label htmlFor={quantityId}>Quantity</label>
               <div className="product-quantity-controls">
-                <button type="button" aria-label="Decrease quantity" disabled={adding || uncertain || quantity <= 1 || !orderingAvailable} onClick={() => changeQuantity(quantity - 1)}><Minus size={16} /></button>
-                <input id={quantityId} type="number" inputMode="numeric" min="1" max={maximumQuantity} step="1" value={quantity} disabled={adding || uncertain || !orderingAvailable} onChange={(event) => changeQuantity(Math.floor(Number(event.target.value)))} />
-                <button type="button" aria-label="Increase quantity" disabled={adding || uncertain || quantity >= maximumQuantity || !orderingAvailable} onClick={() => changeQuantity(quantity + 1)}><Plus size={16} /></button>
+                <button type="button" aria-label="Decrease quantity" disabled={adding || uncertain || photoBusy || quantity <= 1 || !orderingAvailable} onClick={() => changeQuantity(quantity - 1)}><Minus size={16} /></button>
+                <input id={quantityId} type="number" inputMode="numeric" min="1" max={maximumQuantity} step="1" value={quantity} disabled={adding || uncertain || photoBusy || !orderingAvailable} onChange={(event) => changeQuantity(Math.floor(Number(event.target.value)))} />
+                <button type="button" aria-label="Increase quantity" disabled={adding || uncertain || photoBusy || quantity >= maximumQuantity || !orderingAvailable} onClick={() => changeQuantity(quantity + 1)}><Plus size={16} /></button>
               </div>
             </div>
             {requiresPersonalization && !enquiryRequired && !preview && <>
               <button type="button" className={complete ? 'catalog-secondary-button product-customize-button' : 'button button-dark product-purchase-button'} disabled={adding || uncertain || !orderingAvailable} onClick={() => setCustomizing(true)}>{complete ? 'Edit' : 'Customize This'}</button>
               {complete && <><p className="commerce-muted">Your personalization is ready. Photos are still private on this device until Add to Cart.</p><PersonalizationSummary values={personalization} definitions={personalizationFields} /></>}
             </>}
-            {!preview && orderingAvailable && (product.personalization?.acceptCustomerPhotos === true || photoEditId) && <ProductPhotoPurchase product={product} variantKey={variant?.key || null} quantity={quantity} baseFields={personalizationFields} baseValues={personalization} editId={photoEditId} onMode={setPhotoBuying} onPhotoMode={setPersonalPhotosSelected} onHydrate={line => { setVariantKey(line.variantKey || ''); setQuantity(line.quantity); }}/>}
+            {!preview && orderingAvailable && (product.personalization?.acceptCustomerPhotos === true || photoEditId) && <ProductPhotoPurchase product={product} variantKey={variant?.key || null} quantity={quantity} baseFields={personalizationFields} baseValues={personalization} addOns={extras} editId={photoEditId} onMode={setPhotoBuying} onBusy={setPhotoBusy} onHydrate={line => { setVariantKey(line.variantKey || ''); setQuantity(line.quantity); }}/>}
             {enquiryRequired ? <a className="button button-dark product-purchase-button" href={enquiryUrl} target="_blank" rel="noopener noreferrer">Enquire on WhatsApp</a>
               : !photoBuying && (!requiresPersonalization || complete || preview) && <button type="submit" className="button button-dark product-purchase-button" disabled={!orderingAvailable || adding || cart.pending || requiresPersonalization && !personalizationValid && !uncertain} aria-describedby="product-ordering-notice">{preview ? 'Ordering disabled' : adding ? 'Adding…' : uncertain ? 'Retry same Add to Cart' : orderingAvailable ? 'Add to Cart' : 'Out of Stock'}</button>}
-            {!preview && product.productEngraving && !enquiryRequired && <button type="button" className="catalog-secondary-button product-customize-button" disabled={!orderingAvailable || adding || uncertain || cart.pending || personalPhotosSelected} onClick={() => { if (variants.length && !variantKey) { setFieldErrors({ variant: 'Choose an available option first.' }); focusOptions(); } else setEngravingOpen(true); }}>Add Engraving</button>}
-            {personalPhotosSelected && product.productEngraving && <p className="commerce-muted">Leave personal photos unchecked to start an engraving design.</p>}
+            {!preview && !enquiryRequired && <a className="catalog-secondary-button product-whatsapp" href={enquiryUrl} target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a>}
             {uncertain && <p role="alert">The add response is unconfirmed. Retry the same request or review your cart before adding another item. Reloading clears this local retry; check the cart first.</p>}
             {addError && <p role="alert" className="error-text">{addError}</p>}
             {adding && <p className="upload-progress" role="status"><progress aria-label="Adding your gift"/>{uploadStatus || 'Preparing your item…'}</p>}
@@ -210,13 +249,13 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
             {canCustomize && !enquiryRequired && <Link className="catalog-secondary-button product-customize-button" to={`${productHref(product)}/customize`}>Customize This</Link>}
           </form>
           <div className="product-accordions">
-            <details open><summary>Description</summary><div className="product-description">{product.description || 'No description has been provided yet.'}</div></details>
+            {product.description && <details open><summary>Description</summary><div className="product-description">{product.description}</div></details>}
             <details><summary>Product details</summary><div>{product.sku && <p>SKU: {product.sku}</p>}{product.subcategory?.name && <p>Subcategory: {product.subcategory.name}</p>}<p>{enquiryRequired ? 'Ask us to confirm availability.' : product.inventory?.mode === 'made_to_order' ? 'Made by Request' : preview ? 'Inventory approval is shown in the preview notice.' : 'Availability is shown above.'}</p></div></details>
-            <details><summary>Shipping</summary><div><p>Delivery arrangements and timing depend on your destination and preparation. The delivery fee is confirmed separately.</p><p>We contact you on WhatsApp within 12 hours to confirm arrangements.</p></div></details>
+            <details><summary>Delivery</summary><div><p>See delivery choices at checkout. Available dates and fees depend on your order and destination.</p></div></details>
           </div>
         </section>
       </div>
-      {engravingOpen && !preview && product.productEngraving && <Suspense fallback={<LoadingState kind="workspace" label="Opening engraving editor"/>}><ProductEngravingBuilder key={`${product._id}:${product.productEngraving.version}:${editEngravingId || 'new'}`} product={product} variantKey={variantKey} quantity={quantity} fields={personalizationFields} personalization={personalization} editId={editEngravingId} onClose={() => setEngravingOpen(false)}/></Suspense>}
+      {inspection && selectedImage?.url && <CatalogDialog title={product.name} className="product-gallery-dialog" onClose={() => setInspection(false)}><img src={selectedImage.url} alt={product.name}/></CatalogDialog>}
       {customizing && <ProductPersonalizationDialog product={product} fields={personalizationFields} values={personalization} onChange={setPersonalization} onComplete={finishPersonalization} onClose={() => setCustomizing(false)} />}
       {!preview && <CustomerWords/>}
       {relatedProducts.length > 0 && <section className="product-related" aria-labelledby="product-related-heading"><h2 id="product-related-heading">You May Also Like</h2><div className="catalog-grid catalog-related-grid">{relatedProducts.slice(0, 4).map((item) => <ProductCard key={item._id} product={item} />)}</div></section>}
@@ -225,7 +264,7 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
         {enquiryRequired ? <a className="button button-dark" href={enquiryUrl} target="_blank" rel="noopener noreferrer">Enquire on WhatsApp</a>
           : orderingAvailable && requiresPersonalization ? <button type="button" className="button button-dark" disabled={adding || uncertain} onClick={() => complete ? focusOptions() : setCustomizing(true)}>{complete ? 'Review personalization' : 'Customize This'}</button>
           : orderingAvailable && product.requiresOptions ? <button type="button" className="button button-dark" onClick={focusOptions}>Choose Options</button>
-          : <button type="button" className="button button-dark" disabled={!orderingAvailable || adding || cart.pending} onClick={() => purchaseRef.current.requestSubmit()}>{orderingAvailable ? 'Add to Cart' : 'Out of Stock'}</button>}
+          : <button type="button" className="button button-dark" disabled={!orderingAvailable || adding || photoBusy || cart.pending} onClick={() => purchaseRef.current.requestSubmit()}>{orderingAvailable ? 'Add to Cart' : 'Out of Stock'}</button>}
       </div>}
     </Container>
   );
@@ -235,10 +274,10 @@ export default function ProductPage() {
   const { slug } = useParams();
   const location = useLocation();
   const { checkoutEnabled } = useCart();
-  const query = useQuery({ queryKey: ['catalog', 'product', slug], queryFn: ({ signal }) => getProduct(slug, signal) });
+  const query = useQuery(productDetailQuery(slug));
   useEffect(() => { if (query.data?.tracking) emitTracking(query.data.tracking); }, [query.data]);
   const metadata = <ProductMetadata product={query.data?.product} loading={query.isLoading} error={Boolean(query.error)} checkoutEnabled={checkoutEnabled}/>;
-  if (query.isLoading) return <main className="catalog-product-page">{metadata}<LoadingState kind="workspace" label="Loading product"/></main>;
+  if (query.isLoading) return <main className="catalog-product-page catalog-route-opening">{metadata}<LoadingState kind="workspace" label="Loading product"/></main>;
   if (query.isError) return <main className="catalog-product-page">{metadata}<div className="catalog-state" role="alert"><h1>{query.error?.status === 404 ? 'Product not found' : 'We couldn’t load this product'}</h1><p>{query.error?.message || 'Please try again in a moment.'}</p><div className="catalog-state-actions"><Link className="catalog-secondary-button" to="/shop">Back to Shop</Link>{query.error?.status !== 404 && <button type="button" className="button button-dark" onClick={() => query.refetch()}>Try again</button>}</div></div></main>;
   if (!query.data?.product) return <main className="catalog-product-page">{metadata}<div className="catalog-state"><h1>Product not found</h1><Link className="catalog-secondary-button" to="/shop">Back to Shop</Link></div></main>;
   if (location.pathname !== productHref(query.data.product)) return <Navigate replace to={`${productHref(query.data.product)}${location.search}`} />;

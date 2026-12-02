@@ -1,7 +1,6 @@
-import ProductEngravingSettings from '../product-engraving/ProductEngravingSettings.jsx';
+import GiftingFields from '../admin/GiftingFields.jsx';
 import { toast } from 'sonner';
 import Select from '../components/form/Select.jsx';
-import { EngravingRequestEditor } from '../admin/RequestEligibilityEditors.jsx';
 import AdminImageGallery from '../admin/AdminImageGallery.jsx';
 import ProductPersonalizationEditor from '../admin/ProductPersonalizationEditor.jsx';
 import AdminForm from '../admin/AdminForm.jsx';
@@ -66,7 +65,7 @@ function ProductEditor({ product }) {
     setError(null);
     setFeedback('');
     let payload;
-    try { payload = createProductPayload(draft); } catch (validationError) { setError(validationError); return; }
+    try { payload = createProductPayload(draft, product); } catch (validationError) { setError(validationError); return; }
     if (id) payload.expectedRevision = revision;
     setSaving(true);
     try {
@@ -97,9 +96,12 @@ function ProductEditor({ product }) {
         {mainCategory && (children.data?.pagination?.total || 0) > 20 && <div className="admin-inline admin-subcategory-pages"><span>Subcategory choices, page {categoryPage}</span><button type="button" className="admin-button admin-button-secondary" disabled={categoryPage <= 1} onClick={() => setCategoryPage((current) => current - 1)}>Previous subcategories</button><button type="button" className="admin-button admin-button-secondary" disabled={categoryPage * 20 >= children.data.pagination.total} onClick={() => setCategoryPage((current) => current + 1)}>Next subcategories</button></div>}
         </section>
 
+        <GiftingFields product={product} draft={draft} change={(key,value) => setDraft(current => ({
+          ...current,[key]:value,giftingEdits:[...new Set([...current.giftingEdits,key])],
+        }))}/>
         <section id="v11-product-price" className="admin-panel"><h2>Price and display</h2><div className="admin-form-grid">
           <label>Price (EGP)<input name="pricePiastres" type="text" inputMode="decimal" value={draft.price} onChange={(event) => change('price', event.target.value)} placeholder="Price on Request" /><span className="admin-help">Leave blank for Price on Request and WhatsApp enquiries. A positive price enables online purchase as soon as real stock is confirmed.</span></label>
-          <label>Compare-at price (EGP)<input name="compareAtPiastres" type="text" inputMode="decimal" value={draft.compareAt} onChange={(event) => change('compareAt', event.target.value)} placeholder="Optional" /></label>
+          <label>Compare-at price (EGP)<input name="compareAtPiastres" type="text" inputMode="decimal" value={draft.compareAt} onChange={(event) => change('compareAt', event.target.value)} placeholder="Optional" /><span className="admin-help">Saved for reference. Public sale pricing requires an active item promotion.</span></label>
           <label>How is this product sold?<Select name="optionStructure" value={draft.optionStructure} onChange={event => change('optionStructure', event.target.value)}><option value="single">One item - no variants</option><option value="variants">With the variants configured below</option><option value="unresolved">Options still need clarification - enquiries only</option></Select></label>
         </div><label>Public display<Select name="visibility" value={draft.visibility} onChange={event => change('visibility', event.target.value)}><option value="hidden">Hidden</option><option value="public">Published</option><option value="withdrawn">Withdrawn</option></Select></label><p className="admin-help">Published products are visible with or without a price. Save a price and real stock once to enable Add to Cart. Removing the price restores WhatsApp enquiries.</p>
         </section>
@@ -107,8 +109,6 @@ function ProductEditor({ product }) {
         <section id="v11-product-stock" className="admin-panel"><h2>Inventory and availability</h2><InventoryFields variantParent={draft.optionStructure === 'variants'} value={draft.inventory} onChange={(inventory) => change('inventory', inventory)} /><p className="admin-help">Imported quantities are not confirmed stock and are not prefilled here. Enter the actual count, select Made by Request only when you can fulfil orders, or choose Unavailable for enquiries. Saving other fields never approves placeholder stock.</p></section>
 
         <section id="v11-product-images" className="admin-panel v11-product-media"><h2>Product images</h2><p className="admin-help">Manage the storefront photos and their order.</p><AdminImageGallery key={revision} keys={draft.galleryKeys} onChange={galleryKeys => change('galleryKeys', galleryKeys)} onBusyChange={setMediaPending} label="Product images" /></section>
-        <ProductEngravingSettings keys={draft.galleryKeys} value={draft.productEngraving} onChange={productEngraving => setDraft(current => ({ ...current, productEngraving, productEngravingEdited: true }))}/>
-        <EngravingRequestEditor value={draft.engravingRequest} onChange={engravingRequest => setDraft(current => ({ ...current, engravingRequest, engravingEdited: true }))} />
         <ProductPersonalizationEditor value={draft.personalization} onChange={personalization => setDraft(current => ({ ...current, personalization, personalizationEdited: true }))} />
 
         <section id="v11-product-variants" className="admin-panel"><h2>Configured variants</h2><p className="admin-help">Use explicit variant attributes such as Size or Color. No variants are inferred from the original catalog notes.</p>

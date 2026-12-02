@@ -1,4 +1,3 @@
-import ProductEngravingPrice from '../product-engraving/ProductEngravingPrice.jsx';
 import ConfirmationDialog from '../components/ConfirmationDialog.jsx';
 import { toast } from 'sonner';
 import Select from '../components/form/Select.jsx';
@@ -42,7 +41,7 @@ export default function AdminEngravingPage(){
   const [replacement,setReplacement]=useState(null);
   const session=useSession(),[page,setPage]=useState(1),[initial,setInitial]=useState(null);
   const query=useQuery({queryKey:privateQueryKey(session.ownerKey,'admin-engraving',page),queryFn:({signal})=>adminCommerceGet('/engraving/types',{page},signal),retry:false,staleTime:0});
-  return <AdminLayout title="Standalone engraving" description="A studio for meaningful marks. Manage each customer-owned item type."><div className="studio-admin"><ProductEngravingPrice/>
+  return <AdminLayout title="Standalone engraving" description="A studio for meaningful marks. Manage each customer-owned item type."><div className="studio-admin">
     {query.isPending?<p role="status">Loading engraving configuration...</p>:query.error?<p role="alert">{commerceError(query.error)}</p>:<>{!query.data.available&&<p className="commerce-notice">Engraving settings are temporarily unavailable. Contact your operator to restore access.</p>}
       <div className="studio-admin-toolbar"><div><p className="eyebrow">Your engraving collection</p><p>{query.data.types.length} types on this page · Prices are per item and location</p></div><button className="admin-button" disabled={!query.data.available} onClick={event=>{if(initial)setReplacement({type:blank(),opener:event.currentTarget,newDraft:true});else setInitial(blank());}}>Add new engraving type</button></div>
       {initial&&<Editor key={`${initial.typeId}:${initial.version||0}`} initial={initial} onSaved={()=>query.refetch()} onClose={()=>setInitial(null)}/>}

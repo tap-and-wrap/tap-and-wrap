@@ -41,7 +41,19 @@ const personalizationFieldSchema = z.object({
   maxBytes: z.number().int().min(1).max(10 * 1024 * 1024).optional(),
 }).strict();
 
+const uniqueList = (value, max) => z.array(value).max(max).refine(items => new Set(items).size === items.length, 'Use distinct entries.');
+const collection = z.enum(['signature', 'other']);
 const productFields = {
+  commercialCollection: collection.optional(),
+  occasionSlugs: uniqueList(slug.max(100), 100).optional(),
+  shortDescription: boundedText(260).optional(),
+  recipientTags: uniqueList(boundedText(60).min(1), 30).optional(),
+  contents: z.array(z.object({label:boundedText(80).min(1), quantity:z.number().int().min(1).max(999).nullable()}).strict()).max(40).optional(),
+  addOnEligible: bool.optional(),
+  addOnMode: z.enum(['inherit', 'custom', 'none']).optional(),
+  addOnMaxPerBox: z.number().int().min(1).max(20).nullable().optional(),
+  addOnProductIds: uniqueList(objectId, 50).optional(),
+  addOnComponentIds: uniqueList(slug.max(80), 50).optional(),
   ownerWorkflow: z.literal(true).optional(),
   optionStructure: z.enum(['single', 'variants', 'unresolved']).optional(),
   engravingRequest: engravingRequestPolicy.optional(),
@@ -61,7 +73,7 @@ const productFields = {
   visibility: z.enum(['hidden', 'public', 'withdrawn']).optional(),
   sku: boundedText(100).optional(),
   variants: z.array(variantSchema).max(30).optional(),
-  personalization: z.object({ acceptCustomerPhotos: bool.optional(), customerPhotosVersion: z.number().int().positive().optional(), photoSpacesVersion: z.number().int().positive().optional(), photoSpaces: z.array(z.object({ key: z.string().regex(/^photo_[a-z0-9_]{1,43}$/), label: boundedText(160).min(1), instructions: boundedText(500).default('') }).strict()).max(10).optional(), requiredBeforePurchase: bool.optional(), fields: z.array(personalizationFieldSchema).max(20) }).strict().optional(),
+  personalization: z.object({ acceptCustomerPhotos: bool.optional(), customerPhotosVersion: z.number().int().positive().optional(), photoSpacesVersion: z.number().int().positive().optional(), photoSpaces: z.array(z.object({ key: z.string().regex(/^photo_[a-z0-9_]{1,43}$/), label: boundedText(160).min(1), instructions: boundedText(500).default('') }).strict()).max(10).optional(), requiredBeforePurchase: bool.optional(), optionalTextEnabled: bool.optional(), fields: z.array(personalizationFieldSchema).max(20) }).strict().optional(),
   customization: z.object({
     enabled: bool.optional(),
     templateId: objectId.nullable().optional(),
@@ -97,6 +109,10 @@ export const updateCategorySchema = createCategorySchema.partial().extend({ expe
 const positiveIntegerQuery = z.string().regex(/^[1-9]\d{0,5}$/).transform(Number);
 const booleanQuery = z.enum(['true', 'false']).transform((value) => value === 'true');
 const commonQueryFields = {
+  collection: collection.optional(),
+  occasion: slug.max(100).optional(),
+  recipient: boundedText(60).min(1).optional(),
+  content: boundedText(80).min(1).optional(),
   page: positiveIntegerQuery.refine((value) => value <= 200, 'Page cannot exceed 200').optional(),
   limit: positiveIntegerQuery.transform((value) => Math.min(value, 20)).optional(),
   q: boundedText(100).min(1).optional(),
@@ -114,6 +130,7 @@ const commonQueryFields = {
 export const publicProductQuerySchema = z.object({ ...commonQueryFields, sort: z.enum(['discovery', 'featured', 'best_sellers', 'newest', 'price_asc', 'price_desc', 'name_asc', 'name_desc']).optional() }).strict();
 export const adminProductQuerySchema = z.object({
   ...commonQueryFields,
+  addOnEligible: booleanQuery.optional(),
   status: z.enum(['draft', 'ready', 'hold']).optional(),
   visibility: z.enum(['hidden', 'public', 'withdrawn', 'unreviewed']).optional(),
   priceApproved: booleanQuery.optional(),

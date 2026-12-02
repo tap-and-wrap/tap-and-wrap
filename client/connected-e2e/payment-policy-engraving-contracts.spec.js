@@ -16,13 +16,10 @@ async function item(page, family) {
     await expect(area.getByRole('status').filter({hasText:'saved'})).toBeVisible();
   } else if (family === 'text') {
     await page.goto('/products/connected-engraving-product');
-    await page.getByRole('button',{name:'Add Engraving',exact:true}).click();
-    const dialog=page.getByRole('dialog');
-    await dialog.getByLabel('Engraving text',{exact:true}).fill('Synthetic inscription');
-    await expect(dialog.getByRole('button',{name:'Add to Cart',exact:true})).toBeEnabled();
-    await dialog.getByRole('button',{name:'Add to Cart',exact:true}).click();
-    await expect(dialog.getByRole('heading',{name:'Your personalized product is in the cart',exact:true})).toBeVisible();
-    await page.keyboard.press('Escape');
+    const form=page.getByRole('form',{name:'Product options'});
+    await form.getByLabel('Gift message').fill('Synthetic inscription');
+    await expect(form.getByRole('button',{name:'Add Engraving',exact:true})).toHaveCount(0);
+    await saveCartItem(page, () => form.getByRole('button',{name:'Add to Cart',exact:true}).click());
   } else if (family === 'required') {
     await page.goto('/products/connected-personalized-product');
     await page.getByRole('button',{name:'Customize This',exact:true}).click();
@@ -79,6 +76,11 @@ for(const family of ['normal','photos','text','required','gift','standalone','mi
     expect(order.paymentMethod).toBe(method);expect(order.paymentState).toBe(method==='cod'?'unpaid':'awaiting_verification');
     expect(order.customer).toMatchObject({addressVersion:'delivery-address-v3',building:'A',floor:'2',apartment:'3'});
     expect(order.lines).toHaveLength(before.items.length);
+    if (family==='text' || family==='mixed') {
+      const textGift=order.lines.find(line=>line.personalization?.gift_message==='Synthetic inscription');
+      expect(textGift).toMatchObject({kind:'product',unitPricePiastres:35000});
+      expect(textGift).not.toHaveProperty('productEngraving');
+    }
     expect(order.totals.totalPiastres).toBe(before.subtotalPiastres);
     if(order.engravingWorkflow) expect(order.engravingWorkflow.collectionAuthorized).toBe(false);
     await expect(page.getByRole('heading',{name:/Thank you for your order!/})).toBeVisible();

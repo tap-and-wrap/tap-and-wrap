@@ -16,16 +16,16 @@ test('shop requests twenty products and keeps server filters, counts, sorting an
   const fixture = await mockCatalog(page);
   await page.goto('/shop?page=2');
   await expect(page.locator('.catalog-card')).toHaveCount(20);
-  await expect(page.getByText('Page 2 of 3')).toBeVisible();
+  await expect(page.getByText('Showing 20 of 41')).toBeVisible();
   expect(fixture.requests.find((item) => item.path === '/public/products').params).toMatchObject({ page: '2', limit: '20' });
-  await page.getByRole('button', { name: 'Next page', exact: true }).click();
-  await expect(page.locator('.catalog-card')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Show more', exact: true }).click();
+  await expect(page.locator('.catalog-card')).toHaveCount(21);
   await chooseOption(page.getByRole('combobox', { name: 'Sort by', exact: true }), 'price_desc');
   await expect(page).toHaveURL(/sort=price_desc/);
   await expect(page.locator('.catalog-card').first()).toContainText('Fixture Gift 41');
   const filters = page.locator('.catalog-sidebar');
   await expect(filters.getByRole('slider')).toHaveCount(0);
-  await expect(filters.locator('summary')).toHaveText(['Category', 'Availability', 'Price']);
+  await expect(filters.locator('summary')).toHaveText(['Category', 'Availability', 'Recipient', 'Contents', 'Price']);
   await filters.locator('summary').filter({ hasText: /^Category$/ }).click();
   await chooseOption(filters.getByRole('combobox', { name: 'Category', exact: true }), 'fixture-gifts');
   await expect(filters.getByRole('combobox', { name: 'Subcategory', exact: true })).toHaveCount(0);
@@ -137,10 +137,14 @@ test('product gallery, required options, stock and sticky controls preserve serv
   expect(fixture.requests.some((item) => ['POST', 'PATCH', 'DELETE'].includes(item.method) && /cart|checkout|payment/.test(item.path))).toBe(false);
 });
 
-test('customize eligibility is independent of personalization and hidden drafts return not found', async ({ page }) => {
-  await mockCatalog(page, { product: { ...detail, personalization: { fields: [] }, customization: { enabled: true, templateId: 'fixture-template', serviceKind: 'laser_engraving', serviceEntryEligible: false } } });
+test('retired catalogue engraving leaves personalization and hidden-product protection intact', async ({ page }) => {
+  await mockCatalog(page, { product: { ...detail, personalization: { fields: [{ key:'message', label:'Gift message', type:'textarea', maxLength:100 }] }, customization: { enabled: true, templateId: 'fixture-template', serviceKind: 'laser_engraving', serviceEntryEligible: false } } });
   await page.goto('/products/fixture-gift-2');
-  await expect(page.getByRole('link', { name: 'Customize This' })).toHaveAttribute('href', '/products/fixture-gift-2/customize');
+  await expect(page.getByRole('link', { name: 'Customize This' })).toHaveCount(0);
+  await page.getByLabel('Gift message').fill('For you');
+  await expect(page.getByLabel('Gift message')).toHaveValue('For you');
+  await expect(page.getByRole('button', { name: 'Add to Cart', exact: true })).toBeEnabled();
+  await expect(page.getByRole('link', { name: 'Engraving', exact: true })).toHaveAttribute('href', '/customize/laser-engraving');
   await page.goto('/products/unapproved');
   await expect(page.getByRole('heading', { name: 'Product not found' })).toBeVisible();
   await expect(page.locator('.product-price')).toHaveCount(0);
@@ -211,8 +215,8 @@ test('admin add form requires a real quantity and shows server validation feedba
 test('homepage requests all active main categories and prioritizes admin featured gifts', async ({ page }) => {
   const fixture = await mockCatalog(page);
   await page.goto('/');
-  await expect(page.locator('.home-product-grid .catalog-card')).toHaveCount(9);
-  expect(fixture.requests.find((item) => item.path === '/public/products').params).toMatchObject({ bestSeller: 'true', sort: 'best_sellers', limit: '20' });
+  await expect(page.locator('.signature-grid .catalog-card')).toHaveCount(4);
+  expect(fixture.requests.find((item) => item.path === '/public/products').params).toMatchObject({ collection: 'signature', availability:'available', sort:'featured',limit:'8' });
   expect(fixture.requests.find((item) => item.path === '/public/categories').params).toMatchObject({ parent: 'root', limit: '20' });
   expect(fixture.requests.find((item) => item.path === '/public/categories').params.featured).toBeUndefined();
 });
@@ -275,7 +279,7 @@ test('approved prelaunch FAQ fallback answers are visible without fabricating te
   await mockCatalog(page);
   await page.goto('/');
   await expect(page.locator('.home-faq-categories').getByRole('button')).toHaveCount(3);
-  await expect(page.locator('.home-named-review-carousel .review-marquee-group').first().locator('figure')).toHaveCount(12);
+  await expect(page.locator('.studio-quotes').first().locator('figure')).toHaveCount(12);
   await page.getByRole('button', { name: 'Shipping', exact: true }).click();
   await expect(page.locator('.home-faq-card')).toHaveCount(4);
   await page.getByRole('button', { name: 'Is shipping included in the product price?', exact: true }).click();

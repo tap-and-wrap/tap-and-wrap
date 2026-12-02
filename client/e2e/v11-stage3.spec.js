@@ -2,21 +2,19 @@ import { test, expect } from '@playwright/test';
 import { cartWithProduct, commerceProduct, mockCommerce } from './commerce-fixtures.js';
 import { chooseOption } from './select-option.js';
 
-test('merchant-only delivery settings require explicit activation and retain server revision fence', async ({ page }) => {
+test('merchant-only delivery settings save the selected activation and retain server revision fence', async ({ page }) => {
   const fixture=await mockCommerce(page, { role:'admin' });
   await page.goto('/admin/shipping');
   await expect(page.getByRole('heading',{name:'Delivery rates'})).toBeVisible();
-  const save=page.getByRole('button',{name:'Save delivery rates'});
+  const save=page.getByRole('button',{name:'Save delivery settings'});
   await page.getByLabel(/Cairo & Giza/).fill('95');
   await page.getByLabel(/Other governorates/).fill('125');
   await page.getByRole('checkbox',{name:/Activate these rates/}).check();
-  await expect(save).toBeDisabled();
-  await page.getByRole('checkbox',{name:/I approve the entered rates/}).check();
   await save.click();
   await expect(page.getByText(/Delivery settings saved/)).toBeVisible();
   const writes=fixture.calls.filter(call=>call.path==='/admin/commerce/shipping'&&call.method==='PATCH');
   expect(writes).toHaveLength(1);
-  expect(writes[0].body).toMatchObject({expectedRevision:1,cairoGizaPiastres:9500,otherGovernoratesPiastres:12500,approved:true,confirmActivate:true});
+  expect(writes[0].body).toMatchObject({expectedRevision:1,cairoGizaPiastres:9500,otherGovernoratesPiastres:12500,approved:true,deliveryRules:null});
   expect(fixture.state.shipping.revision).toBe(2);
   expect(fixture.state.order.totals.totalPiastres).toBe(34000);
   await page.setViewportSize({width:390,height:800});

@@ -19,8 +19,8 @@ test('skip navigation and route focus reach the page without focusing the sticky
   await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#main-content')).toBeFocused();
-  await page.locator('.site-header').getByRole('link', { name: 'Shop', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Shop Our Gifts', exact: true })).toBeFocused();
+  await page.locator('.site-header').getByRole('link', { name: 'Signature Boxes', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Signature Boxes', exact: true })).toBeFocused();
   expect(await page.locator('.site-header').evaluate((node) => node.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
 });
 
@@ -43,11 +43,11 @@ test('query-only shop navigation preserves search focus and Back restores the pr
   await expect(search).toBeFocused();
   await page.evaluate(() => window.scrollTo(0, 620));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(600);
-  await page.locator('.site-header').getByRole('link', { name: 'About Us', exact: true }).click();
+  await page.getByRole('contentinfo').getByRole('link', { name: 'About Tap & Wrap', exact: true }).evaluate(link => link.click());
   await expect(page).toHaveURL(/\/about$/);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await page.goBack();
-  await expect(page).toHaveURL(/\/shop\?q=Fixture/);
+  await expect(page).toHaveURL(/q=Fixture/);
   try { await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(600); }
   finally { await testInfo.attach('isolated-scroll-lifecycle', { contentType: 'application/json', body: JSON.stringify(await page.evaluate(() => window.__scrollDiagnostic), null, 2) }); }
 });
@@ -78,7 +78,7 @@ async function returnToDelayedPage(page) {
   await expect(page.getByText('Delayed content loaded', { exact: true })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 620));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(600);
-  await page.locator('.site-header').getByRole('link', { name: 'About Us', exact: true }).click();
+  await page.getByRole('contentinfo').getByRole('link', { name: 'About Tap & Wrap', exact: true }).evaluate(link => link.click());
   await expect(page.getByRole('heading', { name: 'About Us', exact: true })).toBeFocused();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Delayed synthetic information', exact: true })).toBeFocused();
@@ -111,8 +111,8 @@ test('a rejected page module shows a sanitized recovery screen instead of a blan
   await expect(page.getByRole('button', { name: 'Reload page' })).toBeVisible();
   await expect(page.locator('body')).not.toContainText('SYNTHETIC_PRIVATE_NOTE_DO_NOT_RENDER');
   await expect(page.locator('.site-header')).toBeVisible();
-  await page.locator('.site-header').getByRole('link', { name: 'Shop', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Shop Our Gifts', exact: true })).toBeVisible();
+  await page.locator('.site-header').getByRole('link', { name: 'Signature Boxes', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Signature Boxes', exact: true })).toBeVisible();
 });
 
 test('admin route focus waits for delayed authorization instead of focusing a temporary loading title', async ({ page }, testInfo) => {
@@ -149,10 +149,11 @@ test('admin route focus waits for delayed authorization instead of focusing a te
   pendingPing = new Promise((resolve) => { releasePing = resolve; });
   try {
     await page.getByRole('navigation', { name: 'Administration', exact: true }).getByRole('link', { name: 'Categories', exact: true }).click();
-    const temporary = page.getByRole('heading', { name: 'Checking administrator access', exact: true });
+    const temporary = page.getByRole('heading', { name: 'Opening your dashboard', exact: true });
     await expect(temporary).toBeVisible();
     await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'true');
     await expect(temporary).not.toBeFocused();
+    await expect(page.getByRole('heading', { name:'Categories', exact:true })).toHaveCount(0);
     releasePing(); pendingPing = null;
     await expect(page.getByRole('heading', { name: 'Categories', exact: true })).toBeFocused();
   } finally {
@@ -285,7 +286,7 @@ test('mobile drawer navigation focuses a delayed destination after closing and u
     `,
   }));
   await page.goto('/shop');
-  await expect(page.getByRole('heading', { name: 'Shop Our Gifts', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Signature Boxes', exact: true })).toBeVisible();
   const originalOverflow = await page.locator('body').evaluate(node => node.style.overflow);
   await page.getByRole('button', { name: 'Open menu', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: 'Main menu', exact: true });
@@ -398,7 +399,7 @@ test('a verified customer can retry an unavailable order list without being redi
   await expect(page.getByText('Isolated order service unavailable.', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Sign in to view your orders' })).toHaveCount(0);
   await page.getByRole('main').getByRole('button', { name: 'Try again', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '#681243', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Order #681243', exact: true })).toBeVisible();
   expect(attempts).toBe(2);
 });
 
@@ -478,7 +479,7 @@ test('failed session verification gives actionable cart feedback and safe recove
   await expect(page.getByText('Your cart is empty.', { exact: true })).toBeVisible();
   await expect(page.locator('.site-header').getByRole('link', { name: 'Account', exact: true })).toBeVisible();
   expect(additions()).toHaveLength(0);
-  await page.locator('.site-header').getByRole('link', { name: 'Shop', exact: true }).click();
+  await page.locator('.site-header').getByRole('link', { name: 'Signature Boxes', exact: true }).click();
   await page.getByRole('button', { name: `Add to Cart: ${commerceProduct.name}`, exact: true }).click();
   await expect(page.locator('[data-sonner-toast]')).toContainText('Added to your cart.');
   expect(additions()).toHaveLength(1);

@@ -15,7 +15,7 @@ export const SEO_PAGE_SIZE = 20;
 export const SEO_MAX_PAGES = 200;
 export const SEO_PRODUCTION_HOST = 'taw-production.oialf4z.mongodb.net';
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const PRODUCT_FIELDS = { __v: 1, purchaseSetup: 1, personalization: 1, visibility: 1, _id: 1, name: 1, slug: 1, description: 1, categoryId: 1, subcategoryId: 1, mainImageKey: 1, pricePiastres: 1, compareAtPiastres: 1, priceApproved: 1, status: 1, published: 1, reviewRequired: 1, inventory: 1, variants: 1, updatedAt: 1 };
+const PRODUCT_FIELDS = { commercialCollection: 1, externalCatalogId: 1, catalogSource: 1, __v: 1, purchaseSetup: 1, personalization: 1, visibility: 1, _id: 1, name: 1, slug: 1, description: 1, shortDescription: 1, contents: 1, occasionSlugs: 1, categoryId: 1, subcategoryId: 1, mainImageKey: 1, pricePiastres: 1, compareAtPiastres: 1, priceApproved: 1, status: 1, published: 1, reviewRequired: 1, inventory: 1, variants: 1, updatedAt: 1 };
 const CATEGORY_FIELDS = { __v: 1, _id: 1, name: 1, slug: 1, parentId: 1, imageKey: 1, active: 1, updatedAt: 1 };
 
 export function parseSeoExportArguments(argv) {
@@ -112,7 +112,7 @@ export function exportProductDto(product, categories, mediaBaseUrl = '') {
   return {
     routingVersion: productRoutingVersion({ ...product, categoryId: { _id: main._id, __v: main.routingRevision }, subcategoryId: child ? { _id: child._id, __v: child.routingRevision } : null }),
     _id: String(product._id), name: plain(product.name, 240), slug: product.slug, description: plain(product.description, 10_000), category: presentation(main), subcategory: presentation(child),
-    visibility: 'public', businessState: detail.businessState,
+    commercialCollection: detail.commercialCollection, shortDescription: detail.shortDescription, contents: detail.contents, occasionSlugs: detail.occasionSlugs, visibility: 'public', businessState: detail.businessState,
     mainImageUrl: mediaUrlForKey(product.mainImageKey, mediaBaseUrl), pricePiastres: detail.pricePiastres, compareAtPiastres: detail.compareAtPiastres,
     priceApproved: detail.priceApproved, orderingAvailable: detail.orderingAvailable, inventoryMode: product.inventory.mode,
     variants: detail.variants.map(variant => ({ key: plain(variant.key,120), attributes: variant.attributes, pricePiastres: variant.pricePiastres, orderingAvailable: variant.orderingAvailable, stockConfirmed:variant.stockConfirmed, inventoryMode: variant.inventory.mode })),

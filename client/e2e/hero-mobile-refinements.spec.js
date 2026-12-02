@@ -1,46 +1,15 @@
 import { test, expect } from '@playwright/test';
 import { mockCatalog } from './catalog-fixtures.js';
 
-test('hero typography and mobile film cover stay contained at requested widths', async ({ page }) => {
-  await mockCatalog(page); await page.goto('/');
-  const heading = page.locator('#home-hero-heading');
-  for (const width of [320, 375, 440, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    await expect(heading).toHaveCSS('color', 'rgb(255, 255, 255)');
-    await expect(heading.locator('em')).toHaveCSS('color', 'rgb(255, 255, 255)');
-    await expect(heading.locator('em')).toHaveCSS('font-style', 'italic');
-    const frame = page.locator('.hero-film');
-    const media = page.locator('.hero-film video, .hero-film-poster');
-    await expect(media).toHaveCount(1);
-    if (width < 768) {
-      await expect(media).toHaveCSS('object-fit', 'cover');
-      await expect.poll(() => media.evaluate(node => Number(node.getAttribute('width')) / Number(node.getAttribute('height')))).toBeCloseTo(480 / 854, 3);
-      const geometry = await frame.evaluate(node => ({ width: node.clientWidth, height: node.clientHeight, blur: getComputedStyle(node, '::before').display }));
-      const box = await media.boundingBox();
-      expect(box.width).toBeCloseTo(geometry.width, 0);
-      expect(box.height).toBeCloseTo(geometry.height, 0);
-      expect(geometry.height).toBeCloseTo(900 * .59, 0);
-      expect(geometry.blur).toBe('none');
-      const sizes = await page.locator('.home-hero-content').evaluate(node => ['h1', '.home-hero-subtitle', '.eyebrow', '.button'].map(selector => parseFloat(getComputedStyle(node.querySelector(selector)).fontSize)));
-      expect(sizes[0]).toBeGreaterThanOrEqual(49); expect(sizes[0]).toBeLessThanOrEqual(50);
-      expect(sizes[1]).toBeGreaterThanOrEqual(16); expect(sizes[1]).toBeLessThanOrEqual(18);
-      expect(sizes[2]).toBeGreaterThanOrEqual(12);
-      expect(sizes[3]).toBeGreaterThanOrEqual(14); expect(sizes[3]).toBeLessThanOrEqual(15);
-    } else {
-      await expect(media).toHaveCSS('object-fit', 'contain');
-      expect(await media.evaluate(node => Number(node.getAttribute('width')) / Number(node.getAttribute('height')))).toBeCloseTo(960 / 570, 2);
-    }
-    // The page can scroll while resizing between mobile/tablet viewports.
-    // boundingBox().y is viewport-relative; check the hero's document bottom
-    // so incidental scroll does not falsely report a shorter initial hero.
-    const heroCoverage = await page.locator('.home-media-hero').evaluate((node) => {
-      const rect = node.getBoundingClientRect();
-      return { documentBottom: rect.bottom + window.scrollY, viewportHeight: window.innerHeight, scrollY: window.scrollY };
-    });
-    expect(heroCoverage.documentBottom, `Hero leaves the next section visible at ${width}px`).toBeLessThan(heroCoverage.viewportHeight - 30);
-    expect(await heading.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.screenshot({ path: `test-results/hero-refinement-${width}.png` });
+test('split hero keeps photography and heading inside each viewport', async ({page}) => {
+  await mockCatalog(page);await page.goto('/');
+  for (const width of [320,375,440,1440]) {
+    await page.setViewportSize({width,height:900});
+    const image=await page.locator('.studio-hero-picture').boundingBox();
+    const heading=await page.locator('#home-hero-heading').boundingBox();
+    expect(image.x).toBeGreaterThanOrEqual(0);
+    expect(image.x+image.width).toBeLessThanOrEqual(width);
+    expect(width<=700 ? image.y < heading.y : heading.x < image.x).toBe(true);
   }
 });
 

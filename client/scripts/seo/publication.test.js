@@ -200,17 +200,15 @@ test('the actual metadata decision preserves only a matching approved initial sn
 test('brand fonts are discovered in HTML without a nested CSS-import waterfall or invented font assets', async () => {
   const html = await readFile(path.join(CLIENT_DIRECTORY, 'index.html'), 'utf8');
   const css = await readFile(path.join(CLIENT_DIRECTORY, 'src', 'design-system.css'), 'utf8');
-  assert.match(html, /<link rel="preconnect" href="https:\/\/fonts.googleapis.com"\s*\/>/);
-  assert.match(html, /<link rel="preconnect" href="https:\/\/fonts.gstatic.com" crossorigin\s*\/>/);
-  assert.match(html, /<link rel="stylesheet" href="https:\/\/fonts.googleapis.com\/css2\?family=Cormorant\+Garamond:wght@400;500;600&amp;family=DM\+Sans:wght@400;500;600&amp;display=optional"\s*\/>/);
+  assert.doesNotMatch(html, /fonts\.(googleapis|gstatic)\.com/);
   assert.doesNotMatch(html, /kalam-latin/);
   assert.doesNotMatch(css, /@import[^;]*fonts\.googleapis\.com/);
-  assert.match(css, /--tw-font-ui: 'DM Sans', 'TapWrap Arabic', Arial, sans-serif/);
-  assert.match(css, /--tw-font-display: 'Cormorant Garamond', 'TapWrap Arabic', Georgia, serif/);
+  assert.match(css, /--tw-font-ui: 'DM Sans', 'Noto Kufi Arabic', Arial, sans-serif/);
+  assert.match(css, /--tw-font-display: 'Cormorant Garamond', 'Noto Kufi Arabic', Georgia, serif/);
   assert.match(css, /--tw-font-body: var\(--tw-font-ui\)/);
   const csp = browserSecurityHeaders()['Content-Security-Policy-Report-Only'];
-  assert.match(csp, /(?:^|; )style-src 'self' 'unsafe-inline' https:\/\/fonts.googleapis.com(?:;|$)/);
-  assert.match(csp, /(?:^|; )font-src 'self' https:\/\/fonts.gstatic.com(?:;|$)/);
+  assert.match(csp, /(?:^|; )style-src 'self' 'unsafe-inline'(?:;|$)/);
+  assert.match(csp, /(?:^|; )font-src 'self'(?:;|$)/);
 });
 
 test('post-commit finalization failure reports its committed state while complete new immutable HTML remains readable', async () => {
@@ -280,7 +278,7 @@ test('offline reconciliation command reports changed and withdrawn URLs without 
   await mkdir(base, { recursive: true });
   const fixtureDirectory = await mkdtemp(path.join(base, 'reconcile-'));
   try {
-    const previous = catalog({ generatedAt: new Date().toISOString() });
+    const previous = catalog({ generatedAt: new Date().toISOString(), products: [{ ...structuredClone(item), commercialCollection: 'signature' }] });
     previous.mediaVerification.objects[0].verifiedAt = new Date(Date.now() - 1000).toISOString();
     previous.mediaVerification.objects[0].validUntil = new Date(Date.now() + 7200000).toISOString();
     const next = structuredClone(previous); next.products = [];

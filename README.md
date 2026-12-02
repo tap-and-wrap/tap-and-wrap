@@ -1,5 +1,9 @@
 # Tap & Wrap — JavaScript project
 
+The current gift-first storefront, commercial collection model, admin workflows and offline migration planner are documented in [v12 Stage 1](docs/V12_STAGE_1.md).
+
+Product personalization, Signature Box extras, delivery scheduling and checkout compatibility are documented in [v12 Stage 2](docs/V12_STAGE_2.md).
+
 Current owner workflow and the final refinement release procedure are documented in [FINAL_OWNER_HANDOVER.md](docs/FINAL_OWNER_HANDOVER.md). Earlier phase reports below are historical implementation records, not current launch authorization.
 
 Standalone customer-owned-item engraving is implemented locally behind default-off
@@ -14,7 +18,7 @@ configuration/intake gates. See [contracts, custody/payment policy and guarded r
 - **Phase 3** adds approved website content/reviews, administration, account recovery, Gmail notifications, consent-gated Meta events and build-time SEO with a Cloudflare Static Assets Worker. Read [Phase 3 verification and staging steps](docs/PHASE_3_WEBSITE_COMPLETION.md) and [SEO activation details](docs/PHASE_3_SEO.md). Owner content, approved catalog export, external credentials and launch authorization remain prerequisites; normal builds stay noindex.
 - Business scope comes from `docs/TapAndWrap_Final_Coding_Blueprint_v1.1.md`.
 
-The owner subsequently confirmed a staging import of 1,595 products, 85 components and 209 categories, with 4,139 image references and 423 flagged rows. There is no approved public catalog yet. This is operational history supplied by the owner; Batch 2 did not connect to that database or verify its current contents. Historic phase reports do not authorize another import, media upload or checkout activation.
+The owner subsequently confirmed a staging import of 1,595 products, 85 components and 209 categories, with 4,139 image references and 423 flagged rows. The subsequent owner-supplied production audit recorded 1,594 public products and one withdrawal. This is operational history supplied by the owner; Batch 2 did not connect to that database or verify its current contents. Historic phase reports do not authorize another import, media upload or checkout activation.
 
 ## Start on Windows 11 in VS Code
 
@@ -103,6 +107,6 @@ Batch 1 security, privacy and contract hardening is documented in [the completio
 
 Batch 2 storefront, navigation, accessibility and admin presentation changes are documented in [the frontend completion report](docs/BATCH_2_FRONTEND.md). Current design uses a left-aligned desktop logo, visible role-aware navigation, three shop filter accordions with EGP text inputs, a shared admin shell and accessible native dialogs. Hero footage and marketing counters still require owner approval. Historical phase reports describe the operations performed within each phase; they are not current staging-health or live-data verification.
 
-Batch 3 reconciles all findings in [the release-readiness report](docs/BATCH_3_RELEASE.md), with dedicated [operations](docs/BATCH_3_OPERATIONS.md), [commerce/retention](docs/BATCH_3_COMMERCE.md) and [SEO/publication](docs/BATCH_3_SEO_OPERATIONS.md) runbooks. Production target/topology, scheduling, media verification, publication refresh and provider activation remain separately authorized prerequisites. Lost checkout responses retain the same owner-bound key and immutable request; explicit owned confirmation never places another order. Builds remain noindex and checkout remains disabled. Approved hero footage should target under 1 MB where feasible; none is currently supplied.
+Batch 3 reconciles all findings in [the release-readiness report](docs/BATCH_3_RELEASE.md), with dedicated [operations](docs/BATCH_3_OPERATIONS.md), [commerce/retention](docs/BATCH_3_COMMERCE.md) and [SEO/publication](docs/BATCH_3_SEO_OPERATIONS.md) runbooks. Production target/topology, scheduling, media verification, publication refresh and provider activation remain separately authorized prerequisites. Lost checkout responses retain the same owner-bound key and immutable request; explicit owned confirmation never places another order. Builds remain noindex and checkout remains disabled. The v12 storefront uses configurable desktop and mobile photography.
 
 Dependency installation and advisory checks require registry access. Builds use installed dependencies; tests use disposable databases or isolated API/provider fixtures. All files remain JavaScript/JSX. No commit, push, deployment, persistent import or external provider delivery was performed.

@@ -88,6 +88,9 @@ for(const width of [320,390,768,1024,1440])test(`canvas movement, fitted engravi
   await page.setViewportSize({width,height:1000});await mockCatalog(page);
   await page.goto('/e2e/fixtures/sticker-workspace/index.html');
   await page.getByLabel('Write a name, special date, or heartfelt message').fill('AB');
+  await expect(page.locator('.sticker-position text')).toHaveText('AB');
+  await page.getByRole('button',{name:'Move sticker text',exact:true}).focus();
+  await page.keyboard.press('ArrowUp');
   await expect.poll(()=>page.evaluate(()=>window.snapshotSticker().placements?.['box-1']?.version)).toBe('box-sticker-workspace-v2');
   for(let i=0;i<30;i++)await page.getByRole('button',{name:'Move sticker up',exact:true}).click();
   expect((await page.evaluate(()=>window.snapshotSticker())).placements['box-1'].y).toBeLessThan(.1);

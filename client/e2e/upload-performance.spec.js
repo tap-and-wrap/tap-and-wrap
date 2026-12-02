@@ -89,11 +89,12 @@ test('verified sibling uploads are reused after failure; no success before final
 test('upload continues during ordinary navigation and confirms exactly one add',async({page})=>{
   const fixture=await setup(page,{latency:250});await ready(page,{overall:3,artwork:1});
   await page.getByRole('button',{name:'Add to Cart',exact:true}).dblclick();
-  await expect(page.locator('.personalized-add-progress')).toBeVisible();
+  await expect(page.getByText('Preparing your engraving. You can continue shopping.',{exact:true})).toBeVisible();
+  expect(fixture.counts().adds).toBe(0);
   // Use a React Router link rather than a full reload; the queue lives in the
   // shared CartProvider above the route being unmounted.
-  await page.locator('a[href="/shop"]').first().click();
-  await expect(page).toHaveURL(/\/shop$/);
+  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Signature Boxes',exact:true}).click();
+  await expect(page).toHaveURL('/shop?collection=signature');
   await expect.poll(()=>fixture.counts().adds,{timeout:20000}).toBe(1);
   await page.goto('/cart');
   await expect(page.locator('.cart-preparation')).toHaveCount(0);
@@ -117,9 +118,9 @@ test('a stalled private upload times out without a false cart success',async({pa
   const stalled=new Promise(resolve=>{release=resolve;});
   await page.route('**/commerce/uploads/sign',async route=>{await stalled;return route.abort();});
   await page.getByRole('button',{name:'Add to Cart',exact:true}).click();
-  await expect(page.locator('.personalized-add-progress')).toBeVisible();
-  await page.locator('.personalized-add-progress a[href="/cart"]').click();
-  await expect(page.locator('.cart-preparation')).toBeVisible();
+  await expect(page.getByText('Preparing your engraving. You can continue shopping.',{exact:true})).toBeVisible();
+  await page.getByRole('link',{name:/^Cart(?:,|$)/}).click();
+  await expect(page.getByRole('article',{name:'Laser Engraving preparation'})).toHaveAttribute('aria-busy','true');
   await page.clock.fastForward(61000);
   await expect(page.locator('.cart-preparation')).toContainText(/The private upload timed out/);
   expect(fixture.counts().adds).toBe(0);

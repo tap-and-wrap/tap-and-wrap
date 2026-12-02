@@ -1,28 +1,28 @@
-/* Tap & Wrap Design Lock v1.0 — append/import AFTER existing client/src/styles.css.
-   White-led, premium gifting aesthetic inspired by supplied Hedeytyy references.
-   Imported after styles.css; the supplied transparent logo is used unchanged.
-*/
-/* Licensed, self-hosted UI fonts; personalized design fonts remain independent. */
-@font-face{font-family:'TapWrap Arabic';src:url('/fonts/ui-v1/amiri-arabic-400.woff2') format('woff2');font-style:normal;font-weight:400;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC2-10EC7,U+10EC9-10EEE,U+10EF0-10EFF,U+1EE00-1EEFF}
-@font-face{font-family:'TapWrap Arabic';src:url('/fonts/ui-v1/amiri-arabic-700.woff2') format('woff2');font-style:normal;font-weight:700;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC2-10EC7,U+10EC9-10EEE,U+10EF0-10EFF,U+1EE00-1EEFF}
+@font-face { font-family: 'Cormorant Garamond'; src: url('/fonts/gifting/cormorant-garamond/cormorant-garamond-latin-wght-normal.woff2') format('woff2'); font-weight: 300 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'DM Sans'; src: url('/fonts/gifting/dm-sans/dm-sans-latin-wght-normal.woff2') format('woff2'); font-weight: 100 1000; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Noto Kufi Arabic'; src: url('/fonts/gifting/noto-kufi-arabic/noto-kufi-arabic-arabic-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }
 
 :root {
-  --tw-bg: #FFFCFB;
+  --tw-sand: #EADBD2;
+  --tw-control-border: #D8C6BA;
+  --tw-secondary: #5C4A42;
+  --tw-green-text: #3D6B4F;
+  --tw-bg: #FBF7F2;
   --tw-surface: #FFFFFF;
-  --tw-soft: #FDF6F3;
-  --tw-blush: #F7EBE7;
+  --tw-soft: #F3E6DE;
+  --tw-blush: #F3E6DE;
   --tw-logo-rose: #DA9B8D;
-  --tw-rose: #C98D81;
-  --tw-rose-dark: #915B50;
-  --tw-ink: #62483F;
-  --tw-muted: #80675F;
-  --tw-button: #795045;
-  --tw-border: #EADAD5;
-  --tw-focus: #915B50;
-  --tw-success: #35644D;
+  --tw-rose: #8A3B3B;
+  --tw-rose-dark: #8A3B3B;
+  --tw-ink: #3B2A24;
+  --tw-muted: #6B5A52;
+  --tw-button: #4A2E24;
+  --tw-border: #EADFD6;
+  --tw-focus: #8A3B3B;
+  --tw-success: #2F6B4A;
   --tw-error: #A33B43;
-  --tw-font-ui: 'DM Sans', 'TapWrap Arabic', Arial, sans-serif;
-  --tw-font-display: 'Cormorant Garamond', 'TapWrap Arabic', Georgia, serif;
+  --tw-font-ui: 'DM Sans', 'Noto Kufi Arabic', Arial, sans-serif;
+  --tw-font-display: 'Cormorant Garamond', 'Noto Kufi Arabic', Georgia, serif;
   --tw-font-heading: var(--tw-font-display);
   --tw-font-body: var(--tw-font-ui);
   font-family: var(--tw-font-body);
@@ -33,20 +33,13 @@
 html { background: var(--tw-bg); scrollbar-gutter: stable both-edges; }
 body { background: var(--tw-bg); color: var(--tw-ink); font-family: var(--tw-font-body); }
 h1, h2, h3, h4, h5, h6 { font-family: var(--tw-font-display); color: var(--tw-ink); font-weight: 500; }
-h1 { font-size: clamp(2.75rem, 5.7vw, 4.85rem); line-height: 1.05; }
-h2 { font-size: clamp(2.3rem, 4vw, 3.5rem); line-height: 1.1; }
+h1 { font-size: clamp(2.25rem, 4.6vw, 3.375rem); line-height: 1.05; }
+h2 { font-size: clamp(1.875rem, 4vw, 3rem); line-height: 1.1; }
 h3 { font-size: clamp(1.7rem, 2.5vw, 2.35rem); }
 p { line-height: 1.65; }
 button, input, select, textarea { font-family: inherit; }
 :focus-visible { outline: 2px solid var(--tw-focus); outline-offset: 3px; }
 
-.announcement {
-  background: var(--tw-bg);
-  color: var(--tw-rose-dark);
-  padding: 9px 16px;
-  font-size: 10px;
-  letter-spacing: .16em;
-}
 .site-header {
   background: var(--tw-surface);
   color: var(--tw-ink);
@@ -59,15 +52,11 @@ button, input, select, textarea { font-family: inherit; }
 .icon-button { color: var(--tw-rose-dark); }
 .icon-button:hover { color: var(--tw-ink); background: var(--tw-soft); }
 
-.hero {
-  background: var(--tw-bg); /* the future video supplies its own visual */
-  color: var(--tw-ink);
-}
 .hero-description, .section-heading p:last-child, .page-shell > p, .service-card p,
 .editorial-note, .hint { color: var(--tw-muted); }
 .eyebrow { color: var(--tw-rose-dark); font-weight: 600; letter-spacing: .16em; }
 .button {
-  border-radius: 11px;
+  border-radius: 999px;
   min-height: 46px;
   font-size: 13px;
   font-weight: 600;
@@ -116,9 +105,15 @@ button, input, select, textarea { font-family: inherit; }
 @media (max-width: 620px) {
   .site-header { min-height: 76px; }
   .site-logo { width: 145px; }
-  h1 { font-size: clamp(2.55rem, 10vw, 3.75rem); }
+
   .hero { padding: 64px 20px 48px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .button, .service-card { transition: none !important; transform: none !important; }
 }
+
+.studio-chips, .budget-choices, .active-gift-filters { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:16px 0; }
+.studio-chips a, .budget-choices button, .active-gift-filters button { display:inline-flex; align-items:center; min-height:44px; border:1px solid var(--tw-control-border); padding:8px 15px; border-radius:999px; background:var(--tw-surface); color:var(--tw-secondary); font-size:14px; }
+.studio-chips a:hover, .studio-chips a[aria-current], .budget-choices button:hover { background:var(--tw-blush); border-color:var(--tw-rose-dark); }
+.collection-tabs a[aria-current] { background:var(--tw-button); color:white; }
+.active-gift-filters span {font-size:13px; padding:5px 8px; background:var(--tw-blush); border-radius:5px;}

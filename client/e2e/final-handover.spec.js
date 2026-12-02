@@ -1,9 +1,7 @@
 ﻿import { test, expect } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
 import { mockCommerce, commerceProduct, cartWithProduct, fillCheckout } from './commerce-fixtures.js';
 import { mockCatalog } from './catalog-fixtures.js';
 
-const screenshots = '../local-data/final-handover/screenshots';
 test('only the clicked product card shows loading during a delayed add', async ({ page }) => {
   await mockCommerce(page);
   const second = { ...commerceProduct, _id: '710000000000000000000002', slug: 'another-isolated-gift', name: 'Another isolated gift' };
@@ -23,17 +21,17 @@ test('only the clicked product card shows loading during a delayed add', async (
   await expect(other).toBeEnabled();
 });
 
-for (const width of [320,390,768,1024,1440]) test(`storefront, product, cart and checkout composition at ${width}px`, async ({ page }) => {
+for (const width of [320,390,768,1024,1440]) test(`storefront, product, cart and checkout composition at ${width}px`, async ({ page }, info) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message));
-  await mkdir(screenshots, {recursive:true});
   await page.setViewportSize({width,height:900});
   await page.emulateMedia({reducedMotion:'reduce'});
-  await mockCommerce(page, {checkoutEnabled:true, cart:cartWithProduct()});
+  const deliveryChoices = [{ method:'same_day', date:'2026-11-30' }, { method:'tomorrow', date:'2026-12-01' }, { method:'scheduled', date:'2026-12-02' }];
+  const fixture = await mockCommerce(page, {checkoutEnabled:true, cart:cartWithProduct(), deliveryChoices});
   await page.goto('/');
-  await expect(page.getByRole('heading', {name:/Make their heart/})).toBeVisible();
+  await expect(page.getByRole('heading', {name:/Gifts they'll remember/})).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => window.scrollTo(0,0));
-  await page.screenshot({path:`${screenshots}/home-${width}.png`,fullPage:true});
+  await page.screenshot({path:info.outputPath('home-'+width+'.png'),fullPage:true});
   const coordinates = async () => page.locator('.site-logo').evaluate(element => ({x:element.getBoundingClientRect().x,width:element.getBoundingClientRect().width}));
   const home = await coordinates();
   await page.goto('/shop');
@@ -42,28 +40,34 @@ for (const width of [320,390,768,1024,1440]) test(`storefront, product, cart and
   expect(await coordinates()).toEqual(home);
   await expect(page.locator('#catalog-sort')).toHaveValue('featured');
   await page.evaluate(() => window.scrollTo(0,0));
-  await page.screenshot({path:`${screenshots}/shop-${width}.png`,fullPage:true});
+  await page.screenshot({path:info.outputPath('shop-'+width+'.png'),fullPage:true});
   await page.goto(`/products/${commerceProduct.slug}`);
-  await page.getByText('Shipping', {exact:true}).click();
-  await expect(page.getByText('The delivery fee is confirmed separately.',{exact:false})).toBeVisible();
+  await expect(page.getByRole('region', { name:'Product images' })).toBeVisible();
+  await page.getByText('Delivery', {exact:true}).click();
+  await expect(page.getByText('See delivery choices at checkout.',{exact:false})).toBeVisible();
+  await expect(page.getByLabel('Delivery option')).toHaveCount(0);
   await expect(page.getByText('Prices and availability are verified when adding to your cart.')).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0,0));
-  await page.screenshot({path:`${screenshots}/product-${width}.png`,fullPage:true});
+  await page.screenshot({path:info.outputPath('product-'+width+'.png'),fullPage:true});
   await page.goto('/cart');
   await expect(page.getByRole('button',{name:'View Details',exact:true})).toHaveCount(0);
   await expect(page.getByText('Product',{exact:true})).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0,0));
-  await page.screenshot({path:`${screenshots}/cart-${width}.png`,fullPage:true});
+  await page.screenshot({path:info.outputPath('cart-'+width+'.png'),fullPage:true});
   await page.goto('/checkout');
   await fillCheckout(page);
   await page.getByLabel('Email',{exact:true}).fill('');
   await page.getByLabel('Building',{exact:true}).fill('Building A, floor 2');
-  await expect(page.locator('input[type=date]')).toHaveCount(0);
+  const preference = page.getByLabel('Delivery option');
+  await expect(preference.locator('option')).toHaveText([/^Arrange with the store$/, /^Same-day delivery/, /^Tomorrow/, /^Pick a date$/]);
+  await preference.selectOption('scheduled');
+  await expect(page.getByLabel('Requested date')).toHaveValue('2026-12-02');
   await page.evaluate(() => window.scrollTo(0,0));
-  await page.screenshot({path:`${screenshots}/checkout-${width}.png`,fullPage:true});
+  await page.screenshot({path:info.outputPath('checkout-'+width+'.png'),fullPage:true});
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button',{name:'Place Order',exact:true}).click();
   await expect(page.getByRole('heading',{name:/Thank you for your order!/})).toBeVisible();
+  expect(fixture.calls.find(call => call.path === '/commerce/orders' && call.method === 'POST').body.delivery).toEqual(deliveryChoices[2]);
   await expect(page.getByRole('main').getByRole('link',{name:'Track Order'})).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -93,9 +97,9 @@ test('a pending guest add cannot leave loading labels in the signed-in storefron
 });
 
 test('curated home questions link to fuller support and confirmed feedback remains truthful',async({page})=>{
-  await mockCommerce(page);await page.goto('/');await page.getByRole('link',{name:'All questions and support',exact:true}).click();await expect(page).toHaveURL('/contact#questions');await expect(page.getByRole('heading',{name:'Questions about your gift',exact:true})).toBeVisible();
+  await mockCommerce(page);await page.goto('/');await page.getByRole('link',{name:'Payment & FAQs',exact:true}).click();await expect(page).toHaveURL('/contact#questions');await expect(page.getByRole('heading',{name:'Questions about your gift',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Personalization',exact:true}).click();await page.getByRole('button',{name:'How do I add my personal photos?',exact:true}).click();await expect(page.getByText(/There is no automatic photo surcharge/)).toBeVisible();
-  await expect(page.locator('.site-footer a[href="/about"]')).toHaveCount(0);await expect(page.locator('.site-footer .footer-brand p')).toHaveCount(0);
+  await expect(page.getByRole('contentinfo').getByRole('link',{name:'About Tap & Wrap'})).toHaveAttribute('href','/about');await expect(page.locator('.site-footer .footer-brand p')).toHaveCount(0);
   await page.goto('/reviews');await expect(page.getByLabel('Customer feedback confirmed by Tap & Wrap.',{exact:true})).toHaveCount(64);await expect(page.getByText('64 customer testimonials, shared in Arabic and English.')).toHaveCount(0);
 });
 

@@ -1,8 +1,11 @@
+import { cataloguePersonalizationFields } from './personalization.js';
+import { commercialCollection, withdrawnIdentity } from './commercial-collection.js';
 import { productEngravingCapable, productSurfaceId, productEngravingColors } from '../../../shared/product-engraving.mjs';
 import { isSafeImageReference } from './fields.js';
 import { ownerVariantStock } from './product-policy.js';
 import { legacyPhotoFields, optionalPhotoFields, productPersonalizationFields } from '../../../shared/product-personalization.mjs';
 import { productBusinessState, positiveProductPrice, confirmedInventoryAvailable } from '../../../shared/product-business-state.mjs';
+import { responsiveImageForKey } from './responsive-media.js';
 
 // Storage references become public only through an explicitly configured HTTPS origin.
 export function mediaUrlForKey(key, baseUrl = process.env.CATALOG_MEDIA_BASE_URL || '') {
@@ -22,7 +25,7 @@ export function inventoryCanOrder(inventory) {
 }
 
 export function productCanOrder(product) {
-  return productBusinessState(product).orderingAvailable;
+  return product?.externalCatalogId !== withdrawnIdentity && productBusinessState(product).orderingAvailable;
 }
 
 export function categoryPresentation(category) {
@@ -34,16 +37,22 @@ export function publicProductCard(product) {
   const business = productBusinessState(product);
   const browseOnly = !business.orderingAvailable;
   const priceApproved = business.priced;
+  const mainImageResponsive = responsiveImageForKey(product.mainImageKey, mediaUrlForKey);
   return {
     _id: String(product._id),
     name: product.name,
+    commercialCollection: commercialCollection(product),
+    shortDescription: product.shortDescription || '',
+    contents: (product.contents || []).map(({label, quantity}) => ({label, quantity:quantity ?? null})),
+    recipientTags: product.recipientTags || [],
     slug: product.slug,
     publicPath: product.publicPath || `/products/${product.slug}`,
     category: categoryPresentation(product.categoryId),
     subcategory: categoryPresentation(product.subcategoryId),
     mainImageUrl: mediaUrlForKey(product.mainImageKey),
+    ...(mainImageResponsive && { mainImageResponsive }),
     pricePiastres: priceApproved ? product.pricePiastres : null,
-    compareAtPiastres: priceApproved ? product.compareAtPiastres ?? null : null,
+    compareAtPiastres: null, // Cart-level discounts do not attest a per-product sale.
     priceApproved,
     businessState: business.state,
     published: business.published,
@@ -52,7 +61,7 @@ export function publicProductCard(product) {
     featured: Boolean(product.featured),
     bestSeller: Boolean(product.bestSeller),
     orderingAvailable: !browseOnly && priceApproved && productCanOrder(product),
-    requiresOptions: Boolean(product.variants?.length || product.personalization?.requiredBeforePurchase || productPersonalizationFields(product.personalization).some(field => field.required) || product.customization?.enabled),
+    requiresOptions: Boolean(product.variants?.length || product.personalization?.requiredBeforePurchase || productPersonalizationFields(product.personalization).some(field => field.required) || legacyPhotoFields(product.personalization).length || product.customization?.enabled),
   };
 }
 
@@ -62,11 +71,16 @@ function publicInventory(inventory = {}) {
 
 export function publicProductDetail(product) {
   const card = publicProductCard(product);
+  const galleryResponsive = Object.fromEntries((product.galleryKeys || []).flatMap(key => {
+    const responsive = responsiveImageForKey(key, mediaUrlForKey);
+    return responsive ? [[mediaUrlForKey(key), responsive]] : [];
+  }));
   return {
     ...card,
-    productEngraving: publicProductEngraving(product),
     description: product.description,
+    occasionSlugs: product.occasionSlugs || [],
     galleryUrls: (product.galleryKeys || []).map((key) => mediaUrlForKey(key)).filter(Boolean),
+    ...(Object.keys(galleryResponsive).length && { galleryResponsive }),
     inventory: ownerVariantStock(product) ? { mode: product.inventory?.mode, quantity: null, available: product.inventory?.available === true } : publicInventory(product.inventory),
     variants: (product.variants || []).map((variant) => ({
       key: variant.key,
@@ -77,7 +91,7 @@ export function publicProductDetail(product) {
       inventory: publicInventory(variant.inventory),
       orderingAvailable: card.orderingAvailable && inventoryCanOrder(variant.inventory) && (variant.pricePiastres == null || positiveProductPrice(variant.pricePiastres)),
     })),
-    personalization: { ...(optionalPhotoFields(product.personalization).length ? { acceptCustomerPhotos: true, customerPhotosVersion: product.personalization.customerPhotosVersion } : {}), ...(legacyPhotoFields(product.personalization).length ? { photoSpaces: legacyPhotoFields(product.personalization).map(({ key, label, instructions }) => ({ key, label, instructions })), photoSpacesVersion: product.personalization.photoSpacesVersion } : {}), requiredBeforePurchase: product.personalization?.requiredBeforePurchase === true, fields: productPersonalizationFields(product.personalization) },
+    personalization: { ...(optionalPhotoFields(product.personalization).length ? { acceptCustomerPhotos: true, customerPhotosVersion: product.personalization.customerPhotosVersion } : {}), ...(legacyPhotoFields(product.personalization).length ? { photoSpaces: legacyPhotoFields(product.personalization).map(({ key, label, instructions }) => ({ key, label, instructions })), photoSpacesVersion: product.personalization.photoSpacesVersion } : {}), requiredBeforePurchase: product.personalization?.requiredBeforePurchase === true, fields: cataloguePersonalizationFields(product) },
     customization: {
       enabled: Boolean(product.customization?.enabled),
       templateId: product.customization?.templateId ? String(product.customization.templateId) : null,

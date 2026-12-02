@@ -6,6 +6,7 @@ import { databaseModels, verifyDatabaseSchema, initializeDatabaseSchema } from '
 import { connectDatabase, isDatabaseReady } from '../src/config/db.js';
 import { env } from '../src/config/env.js';
 import { Session } from '../src/models/Session.js';
+import { V12MigrationBatch } from '../src/models/V12MigrationBatch.js';
 
 let database;
 let configuration;
@@ -13,10 +14,17 @@ const silent = { log() {}, warn() {} };
 before(async () => {
   database = await startTestDatabase({ models: databaseModels, transactions: true });
   configuration = { ...env, mongoUri: database.uri, databaseTarget: 'local', nodeEnv: 'test', databaseConnectAttempts: 1 };
+  await assert.rejects(V12MigrationBatch.collection.listIndexes().toArray(), { code: 26, codeName: 'NamespaceNotFound' });
+  await assert.rejects(verifyDatabaseSchema(configuration), { code: 'DATABASE_SCHEMA_NOT_READY' });
+  // This model deliberately opts out of Mongoose auto-creation. Provision it
+  // through the operator path in the same disposable database used for startup.
+  await initializeDatabaseSchema(configuration, { authorized: true, models: [V12MigrationBatch] });
 });
 after(async () => { await database?.stop(); });
 
 test('real disposable schema matches all declared unique, TTL, partial and text indexes', async () => {
+  const ledgerIndexes = await V12MigrationBatch.collection.listIndexes().toArray();
+  assert.ok(ledgerIndexes.some(index => index.name === '_id_' && index.key._id === 1));
   const result = await verifyDatabaseSchema(configuration);
   assert.equal(result.collectionsVerified, databaseModels.length);
 });

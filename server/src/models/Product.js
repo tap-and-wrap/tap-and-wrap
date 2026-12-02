@@ -40,7 +40,7 @@ const personalizationSchema = new mongoose.Schema({
   customerPhotosVersion: { type: Number, min: 1, validate: Number.isSafeInteger },
   photoSpacesVersion: { type: Number, min: 1, validate: Number.isSafeInteger },
   photoSpaces: { type: [new mongoose.Schema({ key: { type: String, required: true }, label: { type: String, required: true, maxlength: 160 }, instructions: { type: String, default: '', maxlength: 500 } }, { _id: false, strict: 'throw' })], default: undefined, validate: boundedArray(10) },
-  requiredBeforePurchase: { type: Boolean },
+  requiredBeforePurchase: { type: Boolean }, optionalTextEnabled: { type: Boolean },
   fields: { type: [fieldSchema], default: [], validate: boundedArray(20) },
 }, { _id: false, strict: 'throw' });
 const customizationSchema = new mongoose.Schema({
@@ -56,6 +56,16 @@ const schema = new mongoose.Schema({
   purchaseSetup: { type: new mongoose.Schema({ version: { type: Number, enum: [1], required: true }, options: { type: String, enum: ['single', 'variants', 'unresolved'], required: true } }, { _id: false, strict: 'throw' }), default: undefined },
   ...catalogIdentityFields,
   ...importMetadataFields,
+  commercialCollection: { type: String, enum: ['signature', 'other'] },
+  occasionSlugs: { type: [String], default: undefined, validate: boundedArray(100) },
+  recipientTags: { type: [String], default: undefined, validate: boundedArray(30) },
+  shortDescription: { type: String, maxlength: 260 },
+  contents: { type: [new mongoose.Schema({ label: { type: String, required: true, maxlength: 80 }, quantity: { type: Number, min: 1, max: 999, default: null, validate: value => value === null || Number.isInteger(value) } }, { _id: false, strict: 'throw' })], default: undefined, validate: boundedArray(40) },
+  addOnEligible: Boolean,
+  addOnMode: { type: String, enum: ['inherit', 'custom', 'none'] },
+  addOnMaxPerBox: { type: Number, default: undefined, min: 1, max: 20, validate: value => value === null || Number.isSafeInteger(value) },
+  addOnProductIds: { type: [{type: mongoose.Schema.Types.ObjectId, ref: 'Product'}], default: undefined, validate: boundedArray(50) },
+  addOnComponentIds: { type: [String], default: undefined, validate: boundedArray(50) },
   catalogRole: { type: String, enum: ['Product', 'Customizable Product', 'Variant Product'], default: 'Product' },
   pricePiastres: { type: Number, default: null, validate: safeInteger },
   compareAtPiastres: { type: Number, default: null, validate: safeInteger },
@@ -92,6 +102,9 @@ schema.pre('validate', function () {
   if (new Set(this.personalization.fields.map(f => f.key)).size !== this.personalization.fields.length) this.invalidate('personalization.fields', 'Personalization keys must be unique');
   if ((this.customization.enabled || this.customization.serviceEntryEligible) && (!this.customization.templateId || !this.customization.serviceKind)) this.invalidate('customization', 'Enabled customization requires an explicit service and template');
 });
+for (const field of ['commercialCollection', 'occasionSlugs', 'recipientTags', 'contents.label']) {
+  schema.index({ visibility: 1, [field]: 1, _id: 1 });
+}
 schema.index({ name: 'text' }, { name: 'product_name_search' });
 schema.index({ status: 1, featured: -1, featuredOrder: 1, createdAt: -1, _id: -1 });
 schema.index({ status: 1, bestSeller: -1, bestSellerOrder: 1, createdAt: -1, _id: -1 });

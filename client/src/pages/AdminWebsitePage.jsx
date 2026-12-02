@@ -93,5 +93,5 @@ export default function AdminWebsitePage({ section: selectedSection }) {
   const component = { customers: WebsiteCustomers, categories: WebsiteCategories }[section];
   const Component = component;
   const title = sections.find(([key]) => key === section)?.[1] || 'Page unavailable';
-  return <AdminLayout title={title} className="website-admin">{Component ? <Component /> : <section className="admin-panel"><p>This administration section is not available.</p><Link to="/admin">Return to dashboard</Link></section>}</AdminLayout>;
+  return <AdminLayout title={title} className="website-admin">{section === 'categories' && <nav className="admin-inline" aria-label="Catalogue settings"><Link to="/admin/occasions">Manage occasions</Link><Link to="/admin/storefront">Manage storefront</Link></nav>}{Component ? <Component /> : <section className="admin-panel"><p>This administration section is not available.</p><Link to="/admin">Return to dashboard</Link></section>}</AdminLayout>;
 }

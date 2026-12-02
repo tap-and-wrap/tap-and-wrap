@@ -20,7 +20,7 @@ for(const width of [320,390,768,1024,1440])test(`matched visual evidence ${width
   await page.route('**/fixture-product.png',route=>route.fulfill({body:isolatedImageFile().buffer,contentType:'image/png'}));
   await page.goto('/e2e/fixtures/visual-engraving/index.html');await page.evaluate(()=>window.openApprovedProduct());
   await page.getByRole('button',{name:'Add text',exact:true}).click();await page.getByLabel('Your text',{exact:true}).fill('A real memory');await capture('engraving');
-  await page.goto('/',{waitUntil:'domcontentloaded'});await page.locator('.faq-section').waitFor();await capture('homepage');
-  const backgrounds=await page.evaluate(()=>({faq:getComputedStyle(document.querySelector('.faq-section')).backgroundColor,featured:getComputedStyle(document.querySelector('[aria-labelledby="home-featured-heading"]')).backgroundColor}));
+  await page.goto('/',{waitUntil:'domcontentloaded'});await page.locator('.studio-help').waitFor();await capture('homepage');
+  const backgrounds=await page.evaluate(()=>({faq:getComputedStyle(document.querySelector('.studio-help')).backgroundColor,featured:getComputedStyle(document.querySelector('[aria-labelledby="signature-heading"]')).backgroundColor}));
   await writeFile(info.outputPath('bounds.json'),JSON.stringify({width,stickerBounds,backgrounds,errors},null,2));await info.attach('bounds.json',{path:info.outputPath('bounds.json'),contentType:'application/json'});expect(errors).toEqual([]);
 });

@@ -4,13 +4,12 @@ import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import { pipeline } from 'node:stream/promises';
 import { ServiceRequest } from '../models/ServiceRequest.js';
-import { Product } from '../models/Product.js';
 import { ComponentOption } from '../models/ComponentOption.js';
 import { Order } from '../models/Order.js';
 import { Upload } from '../models/Upload.js';
 import { serviceRequestInput, requestActionInput } from './request-validation.js';
 import { createServiceRequest, actOnServiceRequest, requestStatus, requestWhatsapp } from './service-requests.js';
-import { componentEstimate, engravingProductPresentation, activeRequestCategory } from './request-policy.js';
+import { componentEstimate, activeRequestCategory } from './request-policy.js';
 import { orderAccounting } from './order-accounting.js';
 import { openPrivateUpload } from './uploads.js';
 import { commerceError } from './errors.js';
@@ -30,8 +29,7 @@ serviceRequestRoutes.get('/service-requests/options/:service', async (req, res) 
   const service = z.enum(['gift_box', 'laser_engraving']).parse(req.params.service), input = query.parse(req.query);
   if (!env.customRequestsEnabled) return reply(res, { intakeEnabled: false, products: [], components: [], page: input.page, hasNext: false });
   const name = input.search ? { name: { $regex: escape(input.search), $options: 'i' } } : {};
-  const [products, components, templates] = await Promise.all([
-    service === 'laser_engraving' ? Product.find({ ...name, visibility: 'public', status: { $in: ['draft', 'ready', 'hold'] }, 'engravingRequest.enabled': true }).sort({ name: 1, _id: 1 }).skip((input.page - 1) * 20).limit(20).lean().maxTimeMS(3000) : [],
+  const [components, templates] = await Promise.all([
     ComponentOption.find({ ...name, $or: [{ reviewRequired: false }, { ownerManaged: true }], 'requestPolicy.enabled': true, 'requestPolicy.services': service, 'requestPolicy.availability': 'available' }).sort({ name: 1, _id: 1 }).skip((input.page - 1) * 20).limit(20).lean().maxTimeMS(3000),
     CustomizationTemplate.aggregate([
       { $sort: { key: 1, version: -1 } }, { $group: { _id: '$key', latest: { $first: '$$ROOT' } } }, { $replaceRoot: { newRoot: '$latest' } },
@@ -40,7 +38,7 @@ serviceRequestRoutes.get('/service-requests/options/:service', async (req, res) 
     ]).option({ maxTimeMS: 3000 }),
   ]);
   const eligible = async records => (await Promise.all(records.map(async record => { try { await activeRequestCategory(record); return record; } catch (error) { if (error.code === 'REQUEST_REVIEW_REQUIRED') return null; throw error; } }))).filter(Boolean);
-  reply(res, { intakeEnabled: true, templates: templates.map(template => ({ id: String(template._id), name: template.name, version: template.version, fields: template.fields })), products: (await eligible(products)).map(engravingProductPresentation), components: (await eligible(components)).map(componentEstimate), page: input.page, hasNext: products.length === 20 || components.length === 20 });
+  reply(res, { intakeEnabled: true, templates: templates.map(template => ({ id: String(template._id), name: template.name, version: template.version, fields: template.fields })), products: [], components: (await eligible(components)).map(componentEstimate), page: input.page, hasNext: components.length === 20 });
 });
 serviceRequestRoutes.post('/service-requests', limiter, async (req, res) => reply(res, { request: receipt(await createServiceRequest(req.commerceOwner, serviceRequestInput.parse(req.body))) }, 201));
 serviceRequestRoutes.get('/service-requests/submissions/:key', async (req, res) => {

@@ -91,7 +91,7 @@ export async function consumeInventory(lines, applied, session) {
   }
   // Touch every eligibility record read by pricing, preventing write skew when
   // an administrator disables a category/template/promotion during checkout.
-  for (const id of new Set(lines.flatMap(line => [line.categoryId, line.subcategoryId]).filter(Boolean))) {
+  for (const id of new Set(lines.flatMap(line => [line.categoryId, line.subcategoryId, ...line.inventoryClaims.flatMap(claim => claim.categoryIds || [])]).filter(Boolean))) {
     assertDatabaseWriteAllowed(Category.db, env);
     if (!(await Category.updateOne({ _id: id, active: true }, { $inc: { __v: 1 } }, { session })).matchedCount) throw commerceError(409, 'CATEGORY_UNAVAILABLE', 'A product category is no longer available.');
   }
@@ -103,7 +103,10 @@ export async function consumeInventory(lines, applied, session) {
     assertDatabaseWriteAllowed(BundleRule.db, env);
     if (!(await BundleRule.updateOne({ _id: promotion.id, active: true }, { $inc: { __v: 1 } }, { session })).matchedCount) throw commerceError(409, 'PROMOTION_UNAVAILABLE', 'Bundle approval changed.');
   }
-  return claims.map(claim => ({ ...claim, consumedQuantity: claim.mode === 'tracked' ? claim.quantity : 0 }));
+  return claims.map(({ stockLimit, categoryIds, ...claim }) => {
+    void stockLimit; void categoryIds;
+    return { ...claim, consumedQuantity: claim.mode === 'tracked' ? claim.quantity : 0 };
+  });
 }
 export async function restockInventory(order, session) {
   if (order.restockedAt) return;

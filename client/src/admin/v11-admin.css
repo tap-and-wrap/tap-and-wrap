@@ -71,7 +71,7 @@
 .v11-admin-details[open] > summary { background: #fdfaf9; border-bottom: 1px solid #eadbd4; }
 .v11-admin-details > :not(summary) { margin: 18px 24px; max-width: calc(100% - 48px); }
 .v11-admin-details .commerce-editor { width: auto; margin: 18px 0; }
-.v11-private-proof { max-width: min(94vw,970px); }
+dialog.v11-private-proof { position: fixed; inset: 0; margin: auto; max-width: min(94vw,970px); }
 .v11-private-proof img { max-height: 78vh; max-width: 100%; object-fit: contain; }
 /* Product editor: information and pricing remain visible alongside imagery. */
 .v11-editor-shortcuts { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }

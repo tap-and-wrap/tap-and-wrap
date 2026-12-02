@@ -98,7 +98,7 @@ try {
     inventory: { mode: 'tracked', quantity: 10, approved: false, available: true }, status });
   for (const status of ['draft','hold']) await Product.create({ name: 'ConnectedCatalogBatch3 visible ' + status, slug:'connected-visible-' + status, categoryId:category._id, visibility:'public', status, priceApproved:false, pricePiastres:null });
   const { FONT_REGISTRY: productFonts } = await import('../../../shared/engraving/definitions.mjs');
-  await Product.create({ name:'Connected engraving product', slug:'connected-engraving-product', categoryId:category._id, visibility:'public',status:'ready',mainImageKey:'fixtures/engraving-product.webp',galleryKeys:['fixtures/engraving-product.webp','fixtures/engraving-other.webp'],pricePiastres:35000,priceApproved:true,inventory:{mode:'tracked',quantity:10,approved:true,available:true},productEngraving:{version:1,imageKey:'fixtures/engraving-product.webp',width:900,height:600,fontIds:productFonts.map(font=>font.id),materials:['Wood'],placements:['Front']}});
+  const legacyProduct = await Product.create({ name:'Connected engraving product', slug:'connected-engraving-product', categoryId:category._id, visibility:'public',status:'ready',mainImageKey:'fixtures/engraving-product.webp',galleryKeys:['fixtures/engraving-product.webp','fixtures/engraving-other.webp'],pricePiastres:35000,priceApproved:true,inventory:{mode:'tracked',quantity:10,approved:true,available:true},personalization:{fields:[{key:'gift_message',label:'Gift message',type:'long_text',maxLength:300}]},productEngraving:{version:1,imageKey:'fixtures/engraving-product.webp',width:900,height:600,fontIds:productFonts.map(font=>font.id),materials:['Wood'],placements:['Front']}});
   await Product.create({ name:'Connected ready-made photo box', slug:'connected-ready-made-photo-box', categoryId:category._id, visibility:'public',status:'ready',mainImageKey:'fixtures/photo-box.webp',galleryKeys:['fixtures/photo-box.webp'],pricePiastres:35000,priceApproved:false,inventory:{mode:'tracked',quantity:10,approved:true,available:true},personalization:{fields:[],acceptCustomerPhotos:true,customerPhotosVersion:1}});
   const passwordHash = await bcrypt.hash('isolated-fixture-password', 4);
   const accounts = {};
@@ -123,6 +123,16 @@ try {
     lines: [{ name: `Private ${name} fixture product`, quantity: 1, unitPricePiastres: 10000, lineTotalPiastres: 10000 }],
     totals: { subtotalPiastres: 10000, shippingPiastres: 9000, discountPiastres: 0, totalPiastres: 19000, applied: [] }, paymentMethod: 'cod', paymentState: 'unpaid',
     history: [{ event: 'order_received', actor: 'customer' }, { event: 'state_changed', actor: `admin:${accounts.admin._id}`, reason: 'PRIVATE_LEGACY_OPERATIONAL_NOTE', internalNote: 'PRIVATE_OPERATIONAL_NOTE', publicReason: 'Approved customer explanation' }] });
+  if (process.env.TAP_WRAP_CONTRACT_HISTORICAL_PRODUCT_ENGRAVING === 'true') {
+    const specification = { contractVersion:'product-engraving-v2', designKey:randomUUID(), configurationVersion:2, material:'Wood', text:'Historical Arabic: \u0628\u0643\u0644 \u0627\u0644\u062d\u0628', fontId:'engraving-amiri-v1', colorId:'black', reviewFingerprint:'a'.repeat(64) };
+    const productEngraving = { snapshotVersion:'product-engraving-order-v2', productId:String(legacyProduct._id), variantKey:null,
+      specification, configuration:{version:2, mode:'text', fontIds:[specification.fontId], colorIds:['black'], materials:['Wood']}, basePricePiastres:35000, surchargePiastres:10000 };
+    await Order.create({ owner:'user:' + accounts.alice._id, userId:accounts.alice._id, orderNumber:'746381', checkoutKey:randomUUID(), requestHash:randomUUID(),
+      customer:{name:'Connected Alice', email:accounts.alice.email, phone:'+201012345678', governorate:'cairo', address:'10 Synthetic Fixture Street'},
+      paymentMethod:'cod', paymentState:'unpaid', accountingVersion:1, personalized:true, allowedPaymentMethods:['cod','instapay'],
+      lines:[{kind:'product', productId:legacyProduct._id, name:legacyProduct.name, quantity:1, unitPricePiastres:45000, lineTotalPiastres:45000, productEngraving}],
+      totals:{subtotalPiastres:45000, shippingPiastres:null, discountPiastres:0, totalPiastres:45000, applied:[]} });
+  }
   // Exercise the internal transaction only while composing this fresh fixture.
   // The HTTP application retains its unconditional gift-checkout fence.
   const { env } = await import('../../src/config/env.js');
@@ -161,6 +171,30 @@ try {
     }
   }
   const storage = storageModule.createMemoryStorage();
+  if (process.env.TAP_WRAP_CONTRACT_HISTORICAL_PRODUCT_ENGRAVING === 'true') {
+    const owner = 'user:' + accounts.alice._id;
+    const artworkId = new mongoose.Types.ObjectId(), assetId = String(artworkId);
+    const surface = { id:'historical-product-surface', src:'https://catalog.connected.example.test/fixtures/engraving-product.webp', width:900, height:600 };
+    const fontId = 'engraving-rochester-v1';
+    const specification = { contractVersion:'product-engraving-v1', designKey:randomUUID(), configurationVersion:1, material:'Wood', placement:'Front', reviewFingerprint:'b'.repeat(64),
+      design:{ version:'visual-engraving-v1', surface:{assetId:surface.id,aspectRatio:1.5}, layers:[
+        {id:'words',type:'text',text:'Historical visual lettering',fontId,color:'black',x:.5,y:.4,width:.4,aspectRatio:3},
+        {id:'art',type:'image',assetId,x:.5,y:.65,width:.3,aspectRatio:1},
+      ] } };
+    const productEngraving = { snapshotVersion:'product-engraving-order-v1', productId:String(legacyProduct._id), variantKey:null, specification,
+      configuration:{version:1, surface, fontIds:[fontId], materials:['Wood'], placements:['Front']},
+      basePricePiastres:35000, surchargePiastres:10000, uploadIds:[assetId] };
+    const order = await Order.create({ owner, userId:accounts.alice._id, orderNumber:'746382', checkoutKey:randomUUID(), requestHash:randomUUID(),
+      customer:{name:'Connected Alice', email:accounts.alice.email, phone:'+201012345678', governorate:'cairo', address:'10 Synthetic Fixture Street'},
+      paymentMethod:'cod', paymentState:'unpaid', accountingVersion:1, personalized:true, allowedPaymentMethods:['cod','instapay'],
+      lines:[{kind:'product', productId:legacyProduct._id, name:legacyProduct.name, quantity:1, unitPricePiastres:45000, lineTotalPiastres:45000, productEngraving, uploadIds:[assetId]}],
+      totals:{subtotalPiastres:45000, shippingPiastres:null, discountPiastres:0, totalPiastres:45000, applied:[]}, uploadIds:[assetId] });
+    const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWO4NbsXAARVAgOYIL6CAAAAAElFTkSuQmCC', 'base64');
+    const objectKey = 'synthetic-history/engraving-artwork.png';
+    storage.put(objectKey, bytes);
+    await Upload.create({ _id:artworkId, owner, purpose:'artwork', state:'retained', mimeType:'image/png', sizeBytes:bytes.length, objectKey,
+      signedExpiresAt:new Date(0), expiresAt:new Date('9999-01-01'), orderId:order._id });
+  }
   const grants = new Map();
   let puts = 0;
   storage.signPut = async (key, metadata) => {

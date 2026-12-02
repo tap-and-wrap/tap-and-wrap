@@ -10,6 +10,13 @@ const contact = new mongoose.Schema({
 }, { _id: false, strict: 'throw' });
 const faqItem = new mongoose.Schema({ question: { ...text(250), required: true }, answer: { ...text(3000), required: true } }, { _id: false, strict: 'throw' });
 const schema = new mongoose.Schema({
+  storefront: {
+    desktopHeroKey: text(500), mobileHeroKey: text(500), heroAlt: text(200),
+    headline: text(160), introduction: text(400), reviewStatistic: text(160),
+    announcement: text(200), information: text(600),
+  },
+  signatureAddOns: { type: mongoose.Schema.Types.Mixed, default: undefined },
+  signatureAddOnFence: { type: Number, default: undefined },
   productEngravingPricePiastres: { type: Number, min: 0, max: 100000000, validate: Number.isSafeInteger },
   productEngravingPriceVersion: { type: Number, min: 0, validate: Number.isSafeInteger },
   productEngravingPriceFence: { type: Number, default: 0 },

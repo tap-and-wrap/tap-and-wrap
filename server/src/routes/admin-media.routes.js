@@ -3,6 +3,8 @@ import rateLimit from 'express-rate-limit';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
 import { requireCatalogDatabase } from './catalog.routes.js';
+import { Occasion } from '../models/Occasion.js';
+import { SiteContent } from '../models/SiteContent.js';
 import { CatalogMedia } from '../models/CatalogMedia.js';
 import { Product } from '../models/Product.js';
 import { Category } from '../models/Category.js';
@@ -61,7 +63,8 @@ router.get('/', async (req, res) => {
   const images = await CatalogMedia.find({}).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * 20).limit(20).lean().maxTimeMS(3000);
   const records = await Promise.all(images.map(async image => {
     const filter = { $or: [{ mainImageKey: image.key }, { galleryKeys: image.key }] };
-    const refs = await Promise.all([Product.exists(filter).maxTimeMS(3000), ComponentOption.exists(filter).maxTimeMS(3000), Category.exists({ imageKey: image.key }).maxTimeMS(3000)]);
+    const refs = await Promise.all([Product.exists(filter).maxTimeMS(3000), ComponentOption.exists(filter).maxTimeMS(3000), Category.exists({ imageKey: image.key }).maxTimeMS(3000),
+      Occasion.exists({imageKey:image.key}).maxTimeMS(3000), SiteContent.exists({$or:[{'storefront.desktopHeroKey':image.key},{'storefront.mobileHeroKey':image.key}]}).maxTimeMS(3000)]);
     return { key: image.key, url: mediaUrlForKey(image.key), createdAt: image.createdAt, catalogReferenced: refs.some(Boolean), deletionAllowed: false };
   }));
   res.json({ ok: true, data: { images: records, page, deletionPolicy: 'Retained: catalog removal never deletes stored images or order history.' } });

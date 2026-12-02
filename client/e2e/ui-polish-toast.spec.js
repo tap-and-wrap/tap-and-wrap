@@ -23,7 +23,7 @@ for(const width of [320,390,768,1024,1440]) test(`toast stays centered below the
   const toast=page.locator('[data-sonner-toast]').filter({hasText:'Added to your cart.'});await holdToast(page,toast);
   const box=await toast.boundingBox(),header=await page.locator('.site-header-stack').boundingBox();
   expect(box.y).toBeGreaterThanOrEqual(header.y+header.height+10);expect(Math.abs(box.x+box.width/2-width/2)).toBeLessThan(2);
-  expect(await toast.evaluate(n=>getComputedStyle(n).backgroundColor)).toBe('rgb(255, 252, 251)');
+  expect(await toast.evaluate(n=>getComputedStyle(n).backgroundColor)).toBe('rgb(251, 247, 242)');
   const close=await toast.getByRole('button',{name:'Close toast',exact:true}).boundingBox();expect(close.width).toBeGreaterThanOrEqual(44);expect(close.height).toBeGreaterThanOrEqual(44);expect(close.x).toBeGreaterThan(box.x+box.width/2);
   await page.screenshot({path:info.outputPath('toast-header.png')});
   await page.evaluate(()=>scrollTo(0,500));await expect(toast).toBeVisible();
@@ -32,10 +32,12 @@ for(const width of [320,390,768,1024,1440]) test(`toast stays centered below the
 
 test('toast types, announcements, safe offsets and reduced motion remain consistent',async({page},info)=>{
   await page.emulateMedia({reducedMotion:'reduce'});await mockCatalog(page);await page.goto('/e2e/controls.html');
+  await page.clock.install();
   for(const [name,type] of [['Show error toast','error'],['Show info toast','info'],['Show warning toast','warning']]){
     await page.getByRole('button',{name,exact:true}).click();const toast=page.locator(`[data-sonner-toast][data-type=${type}]`);await holdToast(page,toast);
     await expect(toast.locator('[data-icon] svg')).toBeVisible();
-    expect(await toast.evaluate(n=>getComputedStyle(n).backgroundColor)).toBe('rgb(255, 252, 251)');
+    if (type==='info') { await page.clock.runFor(5500); await expect(toast).toHaveCSS('opacity','1'); }
+    expect(await toast.evaluate(n=>getComputedStyle(n).backgroundColor)).toBe('rgb(251, 247, 242)');
     expect(await toast.evaluate(n=>getComputedStyle(n).transitionDuration)).toBe('0s');
     expect(await toast.evaluate(n=>n.closest('section').getAttribute('aria-live'))).toBe('polite');
     await page.screenshot({path:info.outputPath(`toast-${type}.png`)});

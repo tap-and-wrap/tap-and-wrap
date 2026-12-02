@@ -62,12 +62,15 @@ export function selectInventoryAvailability(inventory, choice) {
 
 export function createProductDraft(product = {}) {
   return {
-    productEngraving: structuredClone(product.productEngraving || null),
-    productEngravingEdited: false,
+    commercialCollection:product.commercialCollection || 'other',
+    occasionSlugs:product.occasionSlugs || [], recipientText:(product.recipientTags || []).join('\n'),
+    contents:product.contents || [], shortDescription:product.shortDescription || '',
+    addOnMode: product.addOnMode || ((product.addOnProductIds?.length || product.addOnComponentIds?.length) ? 'custom' : 'inherit'),
+    addOnMaxPerBox: product.addOnMaxPerBox ?? '',
+    addOnEligible:product.addOnEligible === true, addOnProductIds:product.addOnProductIds || [], addOnComponentIds:product.addOnComponentIds || [],
+    giftingEdits:[],
     personalization: structuredClone(product.personalization || { fields: [] }),
     personalizationEdited: false,
-    engravingRequest: structuredClone(product.engravingRequest || { enabled: false, fonts: [], placements: [], materials: [], maxTextLength: 120 }),
-    engravingEdited: false,
     optionStructure: product.purchaseSetup?.options || (product.variants?.length ? 'variants' : 'single'),
     name: product.name || '',
     slug: product.slug || '',
@@ -107,7 +110,19 @@ function inventoryPayload(inventory, label) {
   };
 }
 
-export function createProductPayload(draft) {
+export function createProductPayload(draft, original) {
+  const gifting = Object.fromEntries((draft.giftingEdits || []).map(key => {
+      if (key === 'recipientText') return ['recipientTags',draft.recipientText.split('\n').map(s => s.trim()).filter(Boolean)];
+      if (key === 'addOnMaxPerBox') return [key, draft.addOnMaxPerBox === '' ? null : Number(draft.addOnMaxPerBox)];
+      if (key === 'contents') return [key,draft.contents.map(({label,quantity}) => ({label:label.trim(),quantity:quantity === '' || quantity == null ? null : Number(quantity)}))];
+      return [key,draft[key]];
+    }));
+  if (original && draft.giftingEdits?.length) {
+    const initial = createProductDraft(original);
+    const edited = new Set(['giftingEdits', ...draft.giftingEdits]);
+    const onlyGifting = Object.keys(initial).every(key => edited.has(key) || JSON.stringify(initial[key]) === JSON.stringify(draft[key]));
+    if (onlyGifting) return gifting;
+  }
   const issues = productPersonalizationIssues(draft.personalization);
   if (draft.personalizationEdited && issues.length) {
     const error = new Error(issues[0]); error.details = [{ field: 'personalization.requiredBeforePurchase', message: issues[0] }]; throw error;
@@ -122,9 +137,8 @@ export function createProductPayload(draft) {
     throw priceValidationError('Compare-at price must be at least the product price.', 'Compare-at price');
   }
   return {
-    ...(draft.productEngravingEdited ? { productEngraving: draft.productEngraving ? Object.fromEntries(Object.entries({ ...draft.productEngraving, materials: draft.productEngraving.materials.map(value => value.trim()).filter(Boolean), placements: (draft.productEngraving.placements || []).map(value => value.trim()).filter(Boolean) }).filter(([key]) => key !== 'version')) : null } : {}),
+    ...gifting,
     ...(draft.personalizationEdited ? { personalization: Object.fromEntries(Object.entries(draft.personalization).filter(([key]) => !['photoSpacesVersion','customerPhotosVersion'].includes(key))) } : {}),
-    ...(draft.engravingEdited ? { engravingRequest: { ...draft.engravingRequest, ...Object.fromEntries(['fonts', 'placements', 'materials'].map(key => [key, (draft.engravingRequest[key] || []).map(value => value.trim()).filter(Boolean)])) } } : {}),
     ownerWorkflow: true,
     optionStructure: draft.optionStructure,
     name: draft.name.trim(),

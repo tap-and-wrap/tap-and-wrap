@@ -21,7 +21,7 @@ function RemoveDialog({ target, pending, remove, onClose }) {
   return <ConfirmationDialog className="cart-remove-dialog" title={`Remove ${target.name}?`} description={`This removes ${target.name} from your cart. Your other items will remain.`} error={error} pending={saving || pending} returnFocus={target.opener} onCancel={close} onConfirm={confirm} cancelLabel="Keep item" confirmLabel="Remove item"/>;
 }
 
-export default function CartLine({ item, name, title, image, children, pending, setQuantity, remove, fixed=false, status, edit, recovery, design=true, hasDetails=true }) {
+export default function CartLine({ item, name, title, image, children, pending, setQuantity, remove, fixed=false, status, summary, edit, recovery, design=true, hasDetails=true }) {
   const id=useId(), request=useRef(false);
   const [open,setOpen]=useState(false), [target,setTarget]=useState(null), [changing,setChanging]=useState(false), [error,setError]=useState('');
   const busy=pending || changing;
@@ -36,6 +36,7 @@ export default function CartLine({ item, name, title, image, children, pending, 
     <div className="cart-v2-photo">{image}</div>
     <div className="cart-v2-main"><header><h2 className="cart-v2-title" tabIndex={-1}>{title || name}</h2><button type="button" className="cart-v2-trash" aria-label={`Remove ${name}`} disabled={busy} onClick={event=>setTarget({id:item.id,name,opener:event.currentTarget})}><Trash2 size={19} aria-hidden="true"/></button></header>
       <p className="cart-v2-unit">{item.valid ? `${money(item.unitPricePiastres)} each` : 'Currently unavailable'}</p>
+      {summary}
       {status && <p className="cart-v2-status">{status}</p>}
       {!item.valid && <p className="form-error" role="alert">{item.error || 'Review this item before checkout.'}</p>}
       {item.attachments?.replacementRequired && <p className="form-error" role="alert">Your private files have expired or are unavailable. Edit or replace this item before ordering.</p>}

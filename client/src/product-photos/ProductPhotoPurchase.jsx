@@ -14,7 +14,7 @@ export default function ProductPhotoPurchase(props) {
   const scope = session.ready && cart.checkoutOwnerKey ? `${session.ownerKey}:${session.generation}:${cart.checkoutOwnerKey}` : '';
   return scope ? <OwnedPurchase key={`${scope}:${props.editId || 'new'}`} {...props} scope={scope} session={session} cart={cart}/> : <p role="status">Preparing your photo choices...</p>;
 }
-function OwnedPurchase({ product, variantKey, quantity, baseFields, baseValues, editId, onMode, onPhotoMode, onHydrate, scope, session, cart }) {
+function OwnedPurchase({ product, variantKey, quantity, baseFields, baseValues, addOns, editId, onMode, onBusy, onHydrate, scope, session, cart }) {
   const collection = optionalPhotoFields(product.personalization), [mode, setMode] = useState('as_is'), [values, setValues] = useState({}), [saved, setSaved] = useState(null);
   const [pending, setPending] = useState(Boolean(editId)), [error, setError] = useState(''), [errors, setErrors] = useState({}), [success, setSuccess] = useState(false), [acceptedOrder, setAcceptedOrder] = useState(null);
   const controller = useRef(null), alive = useRef(true), cache = useRef(new Map()), request = useRef(null);
@@ -29,7 +29,7 @@ function OwnedPurchase({ product, variantKey, quantity, baseFields, baseValues, 
   const maximum = Math.max(0, Math.min(collection[0]?.maxFiles || 10, 10 - otherCount));
   const photos = legacy ? Object.entries(values).filter(([key, value]) => !baseFields.some(field => field.key === key) && Array.isArray(value)).flatMap(([, value]) => value) : values[CUSTOMER_PHOTOS_KEY] || [];
 
-  useEffect(() => { onPhotoMode(mode === 'photos' || pending || uncertain); return () => onPhotoMode(false); }, [mode, pending, uncertain, onPhotoMode]);
+  useEffect(() => { onBusy?.(pending || uncertain); return () => onBusy?.(false); }, [pending, uncertain, onBusy]);
   useEffect(() => { onMode(true); return () => onMode(false); }, [onMode]);
   useEffect(() => {
     alive.current = true; const abort = new AbortController(); controller.current = abort;
@@ -87,7 +87,7 @@ function OwnedPurchase({ product, variantKey, quantity, baseFields, baseValues, 
         setErrors(invalid); if (Object.keys(invalid).length) throw Error(Object.values(invalid)[0]);
         const prepared = await uploadConfiguredFields(selectedValues, definitions, { productId: product._id, cache: cache.current }, created);
         if (!active()) return;
-        request.current = { kind: 'product', operationKey: crypto.randomUUID(), productId: product._id, variantKey: variantKey || null, quantity, personalization: prepared, photoSelection: { contractVersion: legacy ? 'product-photos-v1' : 'product-photos-v2', mode, configurationVersion: legacy ? saved.line.photoSelection.configurationVersion : product.personalization.customerPhotosVersion || saved?.line.photoSelection.configurationVersion || 1 }, ...(saved ? { replaceLineId: editId, replaceFingerprint: saved.editFingerprint } : {}) };
+        request.current = { kind: 'product', operationKey: crypto.randomUUID(), productId: product._id, variantKey: variantKey || null, quantity, personalization: prepared, ...((saved ? saved.addOns : addOns)?.length ? { addOns: saved ? saved.addOns : addOns } : {}), photoSelection: { contractVersion: legacy ? 'product-photos-v1' : 'product-photos-v2', mode, configurationVersion: legacy ? saved.line.photoSelection.configurationVersion : product.personalization.customerPhotosVersion || saved?.line.photoSelection.configurationVersion || 1 }, ...(saved ? { replaceLineId: editId, replaceFingerprint: saved.editFingerprint } : {}) };
       }
       remember(request.current.operationKey, true); setUncertain(true); const result = await cart.add(request.current);
       if (active()) { remember(request.current.operationKey, false); setUncertain(false); setSuccess(true); setAcceptedOrder(result.alreadyOrdered || null); request.current = null; cache.current.clear(); }

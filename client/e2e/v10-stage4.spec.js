@@ -46,39 +46,93 @@ test('Gift Box review uses the same message proof without adding price twice',as
   await expect(page.locator('.gb-live-total strong')).toContainText('20.00');
 });
 
-test('engraving media references protected local poster and video',async({page})=>{
+test('engraving media references protected local poster and video', async ({ page }, info) => {
+  const posterPath = '/media/tap-wrap-laser-engraving-poster.webp';
+  const videoPath = '/media/tap-wrap-laser-engraving.mp4';
+  const engravingPath = '/customize/laser-engraving';
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await mockCommerce(page);
   await page.goto('/customize');
-  await expect(page.getByRole('heading',{name:'Something made just for them'})).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Something made just for them' })).toBeVisible();
   await expect(page.locator('.home-service-media')).toHaveCount(2);
 
-  // The source remains a protected, locally served MP4 even when a fixture
-  // browser cannot decode it and ServiceFilm correctly falls back to poster.
-  const [poster,video]=await Promise.all([
-    page.request.get('/media/tap-wrap-laser-engraving-poster.webp'),
-    page.request.get('/media/tap-wrap-laser-engraving.mp4'),
+  const [posterResponse, videoResponse] = await Promise.all([
+    page.request.get(posterPath),
+    page.request.get(videoPath),
   ]);
-  expect(poster.status()).toBe(200);
-  expect(poster.headers()['content-type']).toMatch(/image\/webp/i);
-  expect(video.status()).toBe(200);
-  expect(video.headers()['content-type']).toMatch(/video\/mp4/i);
+  expect(posterResponse.status()).toBe(200);
+  expect(posterResponse.headers()['content-type']).toMatch(/image\/webp/i);
+  expect(videoResponse.status()).toBe(200);
+  expect(videoResponse.headers()['content-type']).toMatch(/video\/mp4/i);
 
-  // Source hydration/owner verification may replace the route subtree during
-  // its initial paint. Re-query in the page instead of scrolling a detached
-  // Playwright element. Either playable video or the designed poster fallback
-  // is a valid media presentation, but the references must remain exact.
-  await expect.poll(async()=>page.evaluate(()=>{
-    const film=document.querySelectorAll('.home-service-media')[1];
-    if(!film)return 'waiting';
-    film.scrollIntoView({block:'center',behavior:'instant'});
-    const video=film.querySelector('video');
-    if(video){
-      const correct=video.getAttribute('poster')==='/media/tap-wrap-laser-engraving-poster.webp'
-        && video.getAttribute('src')==='/media/tap-wrap-laser-engraving.mp4'
-        && Boolean(film.querySelector('button[aria-label*="Laser Engraving video"]'));
-      return correct?'video-ready':'waiting';
-    }
-    const poster=film.querySelector('img');
-    return poster?.getAttribute('src')==='/media/tap-wrap-laser-engraving-poster.webp'?'poster-fallback':'waiting';
-  }),{timeout:12000}).toMatch(/^(video-ready|poster-fallback)$/);
+  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Laser Engraving', exact: true }) });
+  const media = card.locator('.home-service-media');
+  const video = media.getByLabel('Laser Engraving film', { exact: true });
+  const link = card.getByRole('link', { name: /Laser Engraving.*Explore Engraving/ });
+  await expect(link).toHaveAttribute('href', engravingPath);
+  await expect(card.getByRole('button', { includeHidden: true })).toHaveCount(0);
+  await expect(video).toBeAttached();
+  await expect(video).not.toBeInViewport();
+  await expect(video).not.toHaveAttribute('src');
+  await expect(video).toHaveAttribute('poster', posterPath);
+
+  await media.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await expect(video).toBeInViewport();
+  await expect(video).toHaveAttribute('src', videoPath);
+  const videoState = () => video.evaluate(node => ({
+    source: node.currentSrc, poster: node.getAttribute('poster'),
+    readyState: node.readyState, width: node.videoWidth, height: node.videoHeight,
+    paused: node.paused, time: node.currentTime, muted: node.muted,
+    inline: node.playsInline, loop: node.loop, controls: node.controls,
+  }));
+  const before = (await videoState()).time;
+  await expect.poll(async () => {
+    const state = await videoState();
+    return state.readyState >= 2 && state.width > 0 && state.height > 0 && !state.paused && state.time > before;
+  }).toBe(true);
+  const playing = await videoState();
+  expect(playing).toMatchObject({
+    source: new URL(videoPath, page.url()).href, poster: posterPath,
+    muted: true, inline: true, loop: true, controls: false,
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(async () => (await videoState()).paused).toBe(true);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  // Fail the real MP4 request in a fresh document and check the decoded poster.
+  await page.route(`**${videoPath}`, route => route.abort('failed'));
+  const [failedRequest] = await Promise.all([
+    page.waitForEvent('requestfailed', {
+      predicate: request => new URL(request.url()).pathname === videoPath,
+    }),
+    (async () => {
+      await page.reload();
+      // Re-resolve the card while the session bootstrap replaces its initial subtree.
+      await expect.poll(() => media.evaluate(node => {
+        node.scrollIntoView({ block: 'center', behavior: 'instant' });
+        return node.querySelector('video[src], img') !== null;
+      })).toBe(true);
+    })(),
+  ]);
+  await expect(video).toHaveCount(0);
+  const fallback = media.locator('img');
+  await expect(fallback).toBeInViewport();
+  await expect(fallback).toHaveAttribute('src', posterPath);
+  const posterState = () => fallback.evaluate(node => ({
+    source: node.currentSrc, width: node.naturalWidth, height: node.naturalHeight, complete: node.complete,
+  }));
+  await expect.poll(async () => {
+    const state = await posterState();
+    return state.complete && state.width > 0 && state.height > 0;
+  }).toBe(true);
+  await expect(card.getByRole('button', { includeHidden: true })).toHaveCount(0);
+  await expect(link).toBeVisible();
+  await info.attach('engraving-media', {
+    body: JSON.stringify({ playing, reducedMotionPaused: true, fallback: await posterState(), failure: failedRequest.failure().errorText }),
+    contentType: 'application/json',
+  });
+  const { x, y, width, height } = await fallback.boundingBox();
+  await page.mouse.click(x + width / 2, y + height / 2);
+  await expect(page).toHaveURL(engravingPath);
 });

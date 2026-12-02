@@ -1,17 +1,24 @@
-import { api, safePost, safePatch } from './api.js';
+import { api, readPublicStartup, safePost, safePatch } from './api.js';
+import { productListParams } from '../utils/catalog.js';
 
 async function get(path, params, signal, headers) {
   try {
+    if (!headers && /^\/public\/products(?:\/|$)/.test(path)) {
+      const startup = await readPublicStartup(path, params, signal);
+      if (startup) return startup;
+    }
     const response = await api.get(path, { params, signal, headers });
     return response.data.data;
   } catch (error) {
-    if (error.code === 'ERR_CANCELED' || !path.startsWith('/public/')) throw error;
+    if (signal?.aborted || error.code === 'ERR_CANCELED' || !path.startsWith('/public/')) throw error;
     const publicError = new Error(error.response?.status === 404 ? 'This product or category is not available.' : 'Please try again in a moment.');
     publicError.status = error.response?.status;
     throw publicError;
   }
 }
-export const listProducts = (params = {}, signal, { searchEventId } = {}) => get('/public/products', { includePriceRange: false, ...params, limit: Math.min(params.limit ?? 20, 20) }, signal, searchEventId ? { 'x-search-event-id': searchEventId } : undefined);
+export const listProducts = (params = {}, signal, { searchEventId } = {}) => get('/public/products', productListParams(params), signal, searchEventId ? { 'x-search-event-id': searchEventId } : undefined);
+export const listOccasions = signal => get('/public/occasions', undefined, signal);
+export const giftFacets = signal => get('/public/gift-facets', undefined, signal);
 export const getProduct = (slug, signal) => get(`/public/products/${encodeURIComponent(slug)}`, undefined, signal);
 export const getCategory = (slug, signal) => get(`/public/categories/${encodeURIComponent(slug)}`, undefined, signal);
 export const listCategories = (params = {}, signal) => get('/public/categories', { ...params, limit: Math.min(params.limit ?? 20, 20) }, signal);

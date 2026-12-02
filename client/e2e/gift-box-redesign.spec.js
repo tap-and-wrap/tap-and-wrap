@@ -22,7 +22,10 @@ test('final UX: review backtracking keeps a matching total; changed boxes wait f
     await page.locator('.gb-purchase-bar').scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const bar = page.locator('.gb-purchase-bar');
-    if (width <= 900) expect(await bar.evaluate(node => { const paint=getComputedStyle(node,'::before'); return {left:paint.left,right:paint.right,background:paint.backgroundColor}; })).toEqual({left:'-3px',right:'-3px',background:'rgb(255, 252, 251)'});
+    if (width <= 900) expect(await bar.evaluate(node => {
+      const paint = getComputedStyle(node, '::before');
+      return { left: paint.left, right: paint.right, background: paint.backgroundColor, cream: getComputedStyle(node).getPropertyValue('--tw-bg').trim().toLowerCase() };
+    })).toEqual({ left: '-3px', right: '-3px', background: 'rgb(251, 247, 242)', cream: '#fbf7f2' });
     if (width <= 900) expect(await bar.evaluate(node => { const r = node.getBoundingClientRect(); return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + 10)); })).toBe(true);
     await page.screenshot({ path: info.outputPath(`final-builder-${width}.png`) });
   }
@@ -195,7 +198,18 @@ for(const width of [320,390,1440]) test(`natural photo prints, depth and soft to
   await expect.poll(()=>page.locator('.gb-free-photo img').evaluateAll(nodes=>nodes.every(node=>node.complete&&node.naturalWidth>0)) ).toBe(true);
   const sizes=await page.locator('.gb-free-photo').evaluateAll(nodes=>nodes.map(node=>{const rect=node.getBoundingClientRect();return rect.width/rect.height;}));
   [2/3,1.5,1].forEach((ratio,index)=>expect(sizes[index]).toBeCloseTo(ratio,1));
-  await page.getByLabel('Write a name, special date, or heartfelt message').blur(); await page.getByRole('button',{name:'Add Soft Toys',exact:true}).click();await page.getByRole('button',{name:'Add Fixture plush-1',exact:true}).click();
+  await page.getByLabel('Write a name, special date, or heartfelt message').blur();
+  const photoConfirmation = page.getByText('Photo selected in your gift draft.', { exact: true });
+  await expect(photoConfirmation.first()).toBeVisible();
+  if (width < 768) {
+    // The fixture picker leaves the mouse at the disclosure click. That point
+    // can fall inside the entering notification stack and pause its lifetime.
+    await page.mouse.move(2, 2);
+    await expect(photoConfirmation).toHaveCount(0);
+  }
+  await page.getByRole('button',{name:'Add Soft Toys',exact:true}).click();
+  await page.getByRole('button',{name:'Add Fixture plush-1',exact:true}).click();
+  await expect(page.getByRole('button', { name: 'Move Fixture plush-1', exact: true })).toBeVisible();
   await expect(page.locator('.gb-free-rim')).toHaveCount(1);await expect(page.locator('.gb-zone-toggle')).toHaveCount(0);
   for(const box of [2,5,11]) {
     await page.getByRole('button',{name:'Choose Your Box',exact:true}).click();
