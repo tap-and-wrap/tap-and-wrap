@@ -1,6 +1,8 @@
+import { useState } from 'react';
+import EditSignatureExtras from '../commerce/EditSignatureExtras.jsx';
+import { PurchasedExtras } from '../commerce/SignatureExtras.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import SavedProductPhotos from '../product-photos/SavedProductPhotos.jsx';
-import SavedProductEngraving from '../product-engraving/SavedProductEngraving.jsx';
 import { isEngravingKind } from '../../../shared/engraving/definitions.mjs';
 import { Link } from 'react-router-dom';
 import { productHref } from '../../../shared/product-paths.mjs';
@@ -17,6 +19,7 @@ import CartPreparationLine from '../commerce/CartPreparationLine.jsx';
 export default function CartPage() {
   const { cart,checkoutEnabled,mixedCheckout,loading,error,pending,preparing,backgroundJobs,backgroundStorageMessage,retryCustomization,checkCustomization,cancelCustomization,setQuantity,remove,refresh }=useCart();
   const session=useSession();
+  const [editing, setEditing] = useState(null);
   const invalid=cart.items.some(item=>!item.valid);
   if(loading) return <main className="commerce-page"><LoadingState label="Loading your cart" kind="rows"/></main>;
   if(error) return <main className="commerce-page"><h1>Your Cart</h1><p role="alert">{commerceError(error)}</p><div className="button-group"><button type="button" className="button button-dark" onClick={()=>refresh()}>Try again</button><Link className="button button-secondary" to="/shop">Return to shop</Link></div></main>;
@@ -28,14 +31,13 @@ export default function CartPage() {
         const gift=item.kind==='gift_box_v2', name=gift?'Gift Box':item.name||'Unavailable product';
         const url=item.slug?productHref(item):null;
         const photos = item.photoPurchase || item.photoSelection;
-        const hasDetails = gift || Boolean(item.variantKey || item.productEngraving || item.customization || photos && photos.mode !== 'as_is' || item.personalization && Object.keys(item.personalization).length || item.attachments?.expiresAt);
+        const hasDetails = gift || Boolean(item.variantKey || item.customization || photos && photos.mode !== 'as_is' || item.personalization && Object.keys(item.personalization).length || item.attachments?.expiresAt);
         const photo=item.mainImageUrl?<img src={item.mainImageUrl} alt={name} loading="lazy"/>:<span>Product image unavailable</span>;
-        return <CartLine key={key} hasDetails={hasDetails} edit={photos && url && !item.productEngraving ? <Link to={`${url}?photoEdit=${item.id}`}>Edit photo choices</Link> : null} item={item} name={name} title={!gift&&url?<Link to={url}>{name}</Link>:null} image={gift?<GiftBoxPreview giftBox={item.giftBox} lineId={item.id}/>:url?<Link to={url} aria-label={`View ${name}`}>{photo}</Link>:photo} pending={pending} setQuantity={setQuantity} remove={remove} recovery={item.attachments?.replacementRequired&&url?<Link to={url}>Review product and replace files</Link>:null} design={gift || Boolean(item.productEngraving || item.customization || item.personalization && Object.keys(item.personalization).length)}>
+        return <CartLine key={key} hasDetails={hasDetails} summary={<PurchasedExtras items={item.addOnItems}/>} edit={<>{photos && url && !item.productEngraving ? <Link to={`${url}?photoEdit=${item.id}`}>Edit photo choices</Link> : null}{(item.addOnHost || item.addOns?.length > 0) && item.addOnEditToken && <button type="button" className="commerce-link-button" onClick={() => setEditing({ item, owner: session.ownerKey })}>Edit extras</button>}</>} item={item} name={name} title={!gift&&url?<Link to={url}>{name}</Link>:null} image={gift?<GiftBoxPreview giftBox={item.giftBox} lineId={item.id}/>:url?<Link to={url} aria-label={`View ${name}`}>{photo}</Link>:photo} pending={pending} setQuantity={setQuantity} remove={remove} recovery={item.attachments?.replacementRequired&&url?<Link to={url}>Review product and replace files</Link>:null} design={gift || Boolean(item.productEngraving || item.customization || item.personalization && Object.keys(item.personalization).length)}>
           {open => <>{gift?<GiftBoxCartSummary giftBox={item.giftBox} lineId={item.id} open={open}/>:<>
             <dl>{item.variantKey&&<div><dt>Option</dt><dd>{item.variantLabel||item.variantKey}</dd></div>}</dl>
             <PersonalizationSummary values={item.personalization} definitions={item.personalizationDefinitions}/>
             {(item.photoPurchase || item.photoSelection) && <><SavedProductPhotos purchase={item.photoPurchase || { ...item.photoSelection, slots: [] }} values={item.personalization}/></>}
-            {item.productEngraving && <><p>Product engraving ? {money(item.productEngraving.surchargePiastres)} per item</p><SavedProductEngraving cartLineId={item.id}/>{url && <Link to={`${url}?engravingEdit=${item.id}`}>Edit engraving design</Link>}</>}
             {item.customization&&<p>Configured for you{item.customization.templateName?` · ${item.customization.templateName}`:''}</p>}
           </>}
           {item.attachments?.expiresAt&&<p className="commerce-muted">Private files expire <time dateTime={item.attachments.expiresAt}>{new Date(item.attachments.expiresAt).toLocaleString()}</time>. Adding to cart does not extend their lifetime.</p>}</>}
@@ -47,5 +49,6 @@ export default function CartPage() {
         <Link to="/shop" className="commerce-continue">Continue shopping</Link>
       </aside>
     </div>}
+    {editing?.owner === session.ownerKey && <EditSignatureExtras item={editing.item} onClose={() => setEditing(null)}/>}
   </main>;
 }

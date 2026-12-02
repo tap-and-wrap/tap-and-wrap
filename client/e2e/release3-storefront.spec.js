@@ -50,7 +50,7 @@ test('first paint uses one held ribbon before delayed React, then a seamless sin
   await expect(page.getByTestId('ribbon-opening')).toBeVisible();await expect(page.locator('.tw-ribbon-opening')).toHaveCount(1);
   await expect(page.locator('.tw-ribbon-opening')).not.toHaveClass(/is-playing/);
   await page.screenshot({path:info.outputPath('first-paint-held-ribbon.png')});
-  await expect(page.locator('.tw-ribbon-opening')).toHaveClass(/is-playing/);await expect(page.getByRole('heading',{name:'Make their heart flutter.'})).toBeVisible();
+  await expect(page.locator('.tw-ribbon-opening')).toHaveClass(/is-playing/);await expect(page.getByRole('heading',{name:"Gifts they'll remember, wrapped by hand."})).toBeVisible();
   await expect(page.locator('.tw-ribbon-opening')).toHaveCount(0);await page.screenshot({path:info.outputPath('homepage-after-ribbon.png')});
   await page.reload();await expect(page.locator('.tw-ribbon-opening')).toHaveCount(0);
 });
@@ -61,7 +61,7 @@ test('failed React initialization releases the original static homepage within t
 });
 test('reduced motion reaches the interactive homepage without exposing static SEO scaffolding or a ribbon',async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'});await prerenderFixture(page);await page.goto('/',{waitUntil:'commit'});
-  await expect(page.getByRole('heading',{name:'Make their heart flutter.'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:"Gifts they'll remember, wrapped by hand."})).toBeVisible();
   await expect(page.getByRole('heading',{name:'Meaningful crawlable homepage'})).toHaveCount(0);
   await expect(page.locator('.site-boot')).toBeHidden();await expect(page.getByTestId('ribbon-opening')).toHaveCount(0);
 });

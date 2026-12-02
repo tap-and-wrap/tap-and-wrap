@@ -1,4 +1,5 @@
 import { ALL_METHODS_POLICY, allPaymentMethods } from '../../../shared/order-payment-policy.mjs';
+import { validSignatureExtraSnapshots } from '../commerce/signature-add-ons.js';
 import { validProductEngravingSnapshots } from '../product-engraving/contracts.js';
 import { isEngravingKind } from '../../../shared/engraving/definitions.mjs';
 import { env } from '../config/env.js';
@@ -18,8 +19,10 @@ const schema = new mongoose.Schema({
   customer: { type: mongoose.Schema.Types.Mixed, required: true, immutable: true },
   trackingConsentId: { type: mongoose.Schema.Types.ObjectId, ref: 'TrackingConsent', default: null, immutable: true },
   lines: { type: [mongoose.Schema.Types.Mixed], required: true, immutable: true,
-    validate: { validator: lines => validOrderLineKinds(lines) && validProductEngravingSnapshots(lines), message: 'Use a supported order line kind and complete immutable gift snapshot.' } },
+    validate: { validator: lines => validOrderLineKinds(lines) && validProductEngravingSnapshots(lines) && validSignatureExtraSnapshots(lines), message: 'Use a supported order line kind and complete immutable gift snapshot.' } },
   totals: { type: mongoose.Schema.Types.Mixed, required: true, immutable: true },
+  deliveryConfirmedAt: { type: Date, default: undefined },
+  delivery: { type: mongoose.Schema.Types.Mixed, default: undefined, immutable: true },
   inventoryClaims: { type: [mongoose.Schema.Types.Mixed], default: [], immutable: true },
   paymentMethod: { type: String, enum: ['cod', 'instapay'], required: true, immutable: true },
   paymentState: { type: String, enum: ['unpaid', 'awaiting_transfer', 'awaiting_verification', 'partially_paid', 'paid', 'rejected', 'refunded'], required: true },

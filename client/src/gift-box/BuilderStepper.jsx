@@ -11,7 +11,7 @@ export default function BuilderStepper({ step, reached, review, boxSelected, onN
       return <li key={item.id} className={`${current ? 'is-current' : ''} ${complete ? 'is-complete' : ''}`}>
         <button type="button" aria-label={item.title} aria-current={current ? 'step' : undefined} aria-describedby={complete ? `${markerId}-${index}` : undefined} disabled={index > 0 && !boxSelected} onClick={() => onNavigate(index)}>
           <span className="gb-step-marker">{complete ? <Check key="check" size={17} aria-hidden="true"/> : index + 1}</span>
-          {current && <span className="gb-step-name">{item.title}</span>}
+          <span className="gb-step-name">{item.title}</span>
           {complete && <span className="sr-only" id={`${markerId}-${index}`}>Completed</span>}
         </button>
       </li>;

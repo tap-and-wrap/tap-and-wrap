@@ -226,7 +226,7 @@ for (const failure of ['http','malformed','network','cached','oversized']) test(
     return new Response('x'.repeat(16001));
   };
   for(const path of ['/','/shop','/categories/gifts']) for(const method of ['GET','HEAD']) {
-    const r=await f.get(path+'?private=never-log',method);assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/private, no-store/);assert.match(r.headers.get('x-robots-tag'),/noindex/);
+    const r=await f.get(path,method);assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/private, no-store/);assert.match(r.headers.get('x-robots-tag'),/noindex/);
     assert.equal(r.headers.get('link'),`<https://shop.example${path}>; rel="canonical"`);
     assert.equal(r.headers.get('x-tap-wrap-seo'),'authority-unverified');
     const html=await r.text();assert.doesNotMatch(html,/Approved|Product|Offer|secret|private/);if(method==='GET')assert.match(html,/React shell/);
@@ -245,6 +245,19 @@ test('cold authority recovers without extending publications or retaining a fall
   const r=await f.get('/shop');assert.equal(r.status,200);assert.equal(r.headers.get('x-tap-wrap-seo'),'authority-unverified');assert.ok(Date.now()-start<6000);
   f.env.ADDRESS_SERVICE.fetch=fetch;const recovered=await f.get('/shop');assert.equal(recovered.headers.get('x-tap-wrap-seo'),null);assert.match(await recovered.text(),/Approved/);assert.equal(JSON.stringify(f.manifest.publication),before);
   f.env.ASSETS.fetch=async()=>{throw Error('unrelated asset failure');};assert.equal((await f.get('/shop')).status,503);
+});
+
+test('shop refinements retain the base canonical and use the noindex application shell without product preflight', async () => {
+  const f = fixture();
+  f.assets.set('/spa.html', '<html><head></head><body>React shell</body></html>');
+  for (const query of ['collection=other', 'occasion=birthday', 'q=flowers', 'page=2']) {
+    const response = await f.get('/shop?' + query);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('x-robots-tag'), /noindex/);
+    assert.equal(response.headers.get('link'), '<https://shop.example/shop>; rel="canonical"');
+    assert.match(await response.text(), /React shell/);
+  }
+  assert.equal(f.calls.length, 0);
 });
 
 test('invalid authority configuration and missing shell remain fail-closed', async()=>{

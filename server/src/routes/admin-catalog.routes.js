@@ -1,3 +1,4 @@
+import { addOnSettingsInput, getAddOnSettings, saveAddOnSettings } from '../commerce/signature-add-ons.js';
 import { Router } from 'express';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
@@ -13,8 +14,23 @@ import {
 } from '../catalog/validation.js';
 import { requireAdminPreview } from '../catalog/staging-preview.js';
 
+import { componentChoices, listOccasions, saveOccasion, occasionCreate, occasionPatch, revisionInput } from '../catalog/gifting.js';
+import { parseSlug } from '../catalog/validation.js';
 const router = Router();
 router.use(requireCatalogDatabase, requireAuth, requireAdmin);
+
+router.get('/signature-add-ons', async (_req,res) => res.json({ ok: true, data: await getAddOnSettings() }));
+router.patch('/signature-add-ons', csrfProtection, async (req,res) =>
+  res.json({ ok: true, data: await saveAddOnSettings(parseInput(addOnSettingsInput,req.body), req.user) }));
+
+router.get('/occasions', async (_req,res) => res.json({ok:true,data:{occasions:await listOccasions(true)}}));
+router.get('/add-on-components', async (_req,res) => res.json({ok:true,data:{components:await componentChoices()}}));
+router.post('/occasions', csrfProtection, async (req,res) => {
+  const input = parseInput(occasionCreate, req.body);
+  res.status(201).json({ok:true,data:{occasion:await saveOccasion(input.slug,input,req.user,'created')}});
+});
+router.patch('/occasions/:slug', csrfProtection, async (req,res) => res.json({ok:true,data:{occasion:await saveOccasion(parseSlug(req.params.slug),parseInput(occasionPatch,req.body),req.user,'updated')}}));
+router.post('/occasions/:slug/retire', csrfProtection, async (req,res) => res.json({ok:true,data:{occasion:await saveOccasion(parseSlug(req.params.slug),parseInput(revisionInput,req.body),req.user,'deleted')}}));
 
 router.get('/products', async (req, res) => {
   res.json({ ok: true, data: await listProducts(parseInput(adminProductQuerySchema, req.query), { admin: true }) });

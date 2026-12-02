@@ -20,8 +20,8 @@ Use the existing owner dashboard and load the latest record before editing. A co
 - Stock: enter only confirmed merchant stock. Imported provisional quantities are not real inventory. Made-to-order must reflect an actual ordering arrangement. Never restore withdrawn `B6-BOX-050`.
 - Categories: preserve the product's actual main/subcategory relationship. Hidden or inactive categories affect publication. Do not bulk reimport the historical spreadsheet or image ZIP.
 - Product imagery: use the existing media administration; preserve selected gallery order. Public catalog files and private customer uploads are separate.
-- Featured products: use the existing featured/best-seller controls. Default shop ordering puts approved featured choices first, then mixes categories deterministically. Search, category pages and explicit price/name sorting keep their own ordering.
-- Website media: use the existing homepage/category configuration. Preserve approved hero media, responsive proportions and the original logo. No new designer images were invented in this refinement.
+- Featured products: the v12 homepage selects up to four public signature boxes. Orderable boxes lead, with featured and bestseller settings controlling priority within the selection. The two shop collections, occasions and budgets are documented in [v12 Stage 1](V12_STAGE_1.md).
+- Website media: open Categories → Manage storefront for responsive hero photography, copy, announcements and the business review statement. Manage occasions controls artwork, visibility, order and membership. Use the category editor for department imagery.
 
 ## Manage customization
 

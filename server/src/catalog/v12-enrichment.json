@@ -1,0 +1,2699 @@
+{
+  "version": 1,
+  "workbookSha256": "a8add0210a1b0f625f4583e818471a702ffe2837df4a01605a12b24355d0c2ca",
+  "signature": {
+    "B6-BOX-001": {
+      "name": "Floral Self-Care Gift Basket",
+      "sourceDescription": "A self-care focused gift arrangement created for a relaxing, thoughtful presentation. A nice choice for birthdays, thank-yous, recovery gifts, or a simple pick-me-up.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Self-Care/floral-self-care-gift-basket-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/floral-self-care-gift-basket-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/floral-self-care-gift-basket-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/floral-self-care-gift-basket-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/floral-self-care-gift-basket-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/floral-self-care-gift-basket-06.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/floral-self-care-gift-basket-07.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/floral-self-care-gift-basket-08.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/floral-self-care-gift-basket-09.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/floral-self-care-gift-basket-10.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/floral-self-care-gift-basket-11.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/floral-self-care-gift-basket-12.webp"
+      ],
+      "shortDescription": "A ribboned basket of flowers and self-care favourites.",
+      "description": "A ribboned basket of flowers and self-care favourites. Individual care products stand upright among the flowers, giving the basket a tall, layered silhouette.",
+      "contents": [
+        {
+          "label": "Gift basket",
+          "quantity": null
+        },
+        {
+          "label": "Flowers",
+          "quantity": null
+        },
+        {
+          "label": "Self-care products",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "thank-you"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-002": {
+      "name": "Personalized Split Photo & Snack Box",
+      "sourceDescription": "A keepsake-style gift designed around photos, memories, and personal details. A thoughtful choice for birthdays, anniversaries, friendships, or meaningful milestones.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/personalized-split-photo-and-snack-box-01.webp"
+      ],
+      "shortDescription": "Two ways to present photos and snacks in a divided keepsake box.",
+      "description": "Two ways to present photos and snacks in a divided keepsake box. The open design separates the photo display and treat area; the gallery shows different front nameplates.",
+      "contents": [
+        {
+          "label": "Divided keepsake box",
+          "quantity": null
+        },
+        {
+          "label": "Photo display",
+          "quantity": null
+        },
+        {
+          "label": "Snack compartment",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-003": {
+      "name": "Personalized Photo Snack Basket",
+      "sourceDescription": "A keepsake-style gift designed around photos, memories, and personal details. A thoughtful choice for birthdays, anniversaries, friendships, or meaningful milestones.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/personalized-photo-snack-basket-01.webp"
+      ],
+      "shortDescription": "A woven snack basket with an upright photo display.",
+      "description": "A woven snack basket with an upright photo display. Colourful packets sit below the photos, with a dark personalized plaque across the front of the basket.",
+      "contents": [
+        {
+          "label": "Woven basket",
+          "quantity": null
+        },
+        {
+          "label": "Photo display",
+          "quantity": null
+        },
+        {
+          "label": "Packaged snacks",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-004": {
+      "name": "Graduation Cap Rose Gift Box",
+      "sourceDescription": "A graduation-themed gift designed to celebrate the milestone with a memorable presentation. A thoughtful choice for congratulating a graduate and marking the achievement.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-cap-rose-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-cap-rose-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-cap-rose-gift-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-cap-rose-gift-box-04.webp"
+      ],
+      "shortDescription": "Red roses with a graduation-cap presentation.",
+      "description": "Red roses with a graduation-cap presentation. The low black arrangement contrasts with the red flower bed and an academic cap detail at the centre.",
+      "contents": [
+        {
+          "label": "Graduation presentation",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "graduation"
+      ],
+      "recipientTags": [
+        "Graduate"
+      ]
+    },
+    "B6-BOX-005": {
+      "name": "Christmas Plush & Chocolate Basket",
+      "sourceDescription": "A festive gift setup created for Christmas and seasonal celebrations. Designed to feel ready to present, it works well for family, friends, colleagues, or holiday exchanges.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Christmas/christmas-plush-and-chocolate-basket-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Christmas/christmas-plush-and-chocolate-basket-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Christmas/christmas-plush-and-chocolate-basket-03.webp"
+      ],
+      "shortDescription": "A festive basket pairing a plush character with chocolate.",
+      "description": "A festive basket pairing a plush character with chocolate. Red flowers and purple-wrapped treats frame the plush at the top of the Christmas arrangement.",
+      "contents": [
+        {
+          "label": "Gift basket",
+          "quantity": null
+        },
+        {
+          "label": "Plush toy",
+          "quantity": null
+        },
+        {
+          "label": "Red flowers",
+          "quantity": null
+        },
+        {
+          "label": "Packaged chocolates",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "christmas"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-006": {
+      "name": "Teddy & White Rose Hatbox",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/teddy-and-white-rose-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/teddy-and-white-rose-hatbox-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/teddy-and-white-rose-hatbox-03.webp"
+      ],
+      "shortDescription": "A pink hatbox with a teddy above pale roses.",
+      "description": "A pink hatbox with a teddy above pale roses. The teddy sits high over the rim, with a soft gold-coloured bow across the front.",
+      "contents": [
+        {
+          "label": "Pink hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "White roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-007": {
+      "name": "Christmas Photo & Chocolate Wheel",
+      "sourceDescription": "A festive gift setup created for Christmas and seasonal celebrations. Designed to feel ready to present, it works well for family, friends, colleagues, or holiday exchanges.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Christmas/christmas-photo-and-chocolate-wheel-01.webp"
+      ],
+      "shortDescription": "A circular Christmas gift that arranges photos and treats around a central lid.",
+      "description": "A circular Christmas gift that arranges photos and treats around a central lid. The radial presentation is set out flat so the outer photos and individually wrapped treats can be seen together.",
+      "contents": [
+        {
+          "label": "Round photo display",
+          "quantity": null
+        },
+        {
+          "label": "Packaged chocolates",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "christmas"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-008": {
+      "name": "Teddy Rose & Watch Gift Box",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/teddy-rose-and-watch-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/teddy-rose-and-watch-gift-box-02.webp"
+      ],
+      "shortDescription": "A black hatbox combining red roses, a teddy and a watch presentation.",
+      "description": "A black hatbox combining red roses, a teddy and a watch presentation. The flowers form a low ring around the keepsakes and a cream bow softens the black exterior.",
+      "contents": [
+        {
+          "label": "Black hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        },
+        {
+          "label": "Watch presentation",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-009": {
+      "name": "Anniversary Photo Explosion Gift",
+      "sourceDescription": "A romantic gift arrangement designed for meaningful occasions and personal surprises. A thoughtful choice for Valentine's Day, anniversaries, or simply showing someone you care.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Anniversary/anniversary-photo-explosion-gift-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Anniversary/anniversary-photo-explosion-gift-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Anniversary/anniversary-photo-explosion-gift-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Anniversary/anniversary-photo-explosion-gift-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Anniversary/anniversary-photo-explosion-gift-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Anniversary/anniversary-photo-explosion-gift-06.webp"
+      ],
+      "shortDescription": "A dark anniversary box that opens into a spread of memories.",
+      "description": "A dark anniversary box that opens into a spread of memories. Photos spread outward from a circular core, with red accents and small treats visible between the panels.",
+      "contents": [
+        {
+          "label": "Explosion box",
+          "quantity": null
+        },
+        {
+          "label": "Photo panels",
+          "quantity": null
+        },
+        {
+          "label": "Packaged treats",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-010": {
+      "name": "Four-Year Memory Photo Box",
+      "sourceDescription": "A keepsake-style gift designed around photos, memories, and personal details. A thoughtful choice for birthdays, anniversaries, friendships, or meaningful milestones.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/four-year-memory-photo-box-01.webp"
+      ],
+      "shortDescription": "An upright photo keepsake marked for a four-year milestone.",
+      "description": "An upright photo keepsake marked for a four-year milestone. The pale open chest keeps the photographs visible above a dark oval anniversary plaque.",
+      "contents": [
+        {
+          "label": "Keepsake chest",
+          "quantity": null
+        },
+        {
+          "label": "Photo display",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-011": {
+      "name": "Christmas Snowman Treat Tray",
+      "sourceDescription": "A festive gift setup created for Christmas and seasonal celebrations. Designed to feel ready to present, it works well for family, friends, colleagues, or holiday exchanges.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Christmas/christmas-snowman-treat-tray-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Christmas/christmas-snowman-treat-tray-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Christmas/christmas-snowman-treat-tray-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Christmas/christmas-snowman-treat-tray-04.webp"
+      ],
+      "shortDescription": "A Christmas treat tray with a snowman focal point.",
+      "description": "A Christmas treat tray with a snowman focal point. The low display brings pale treats and festive red accents forward around the snowman figure.",
+      "contents": [
+        {
+          "label": "Presentation tray",
+          "quantity": null
+        },
+        {
+          "label": "Snowman decoration",
+          "quantity": null
+        },
+        {
+          "label": "Packaged treats",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "christmas"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-012": {
+      "name": "Te Amo Rose & Chocolate Drawer Box",
+      "sourceDescription": "A romantic gift arrangement designed for meaningful occasions and personal surprises. A thoughtful choice for Valentine's Day, anniversaries, or simply showing someone you care.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Romantic/te-amo-rose-and-chocolate-drawer-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Romantic/te-amo-rose-and-chocolate-drawer-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Romantic/te-amo-rose-and-chocolate-drawer-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Romantic/te-amo-rose-and-chocolate-drawer-box-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Romantic/te-amo-rose-and-chocolate-drawer-box-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Romantic/te-amo-rose-and-chocolate-drawer-box-06.webp",
+        "Gifts & Occasions/Boxes Gifts/Romantic/te-amo-rose-and-chocolate-drawer-box-07.webp",
+        "Gifts & Occasions/Boxes Gifts/Romantic/te-amo-rose-and-chocolate-drawer-box-08.webp"
+      ],
+      "shortDescription": "A white drawer box with a red ribbon and a romantic message.",
+      "description": "A white drawer box with a red ribbon and a romantic message. Opening the small drawer reveals a red-and-white rose and chocolate presentation under the message lid.",
+      "contents": [
+        {
+          "label": "White drawer box",
+          "quantity": null
+        },
+        {
+          "label": "Rose detail",
+          "quantity": null
+        },
+        {
+          "label": "Packaged chocolates",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "valentines-day"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-013": {
+      "name": "Graduation Congratulations Gift Box",
+      "sourceDescription": "A graduation-themed gift designed to celebrate the milestone with a memorable presentation. A thoughtful choice for congratulating a graduate and marking the achievement.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-congratulations-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-congratulations-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-congratulations-gift-box-03.webp"
+      ],
+      "shortDescription": "A black graduation box with a round gold-coloured emblem.",
+      "description": "A black graduation box with a round gold-coloured emblem. The dark presentation and congratulations detail make the graduation theme visible from the front.",
+      "contents": [
+        {
+          "label": "Graduation presentation box",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "graduation"
+      ],
+      "recipientTags": [
+        "Graduate"
+      ]
+    },
+    "B6-BOX-014": {
+      "name": "Happy 1 Year Anniversary Gift Box",
+      "sourceDescription": "A romantic gift arrangement designed for meaningful occasions and personal surprises. A thoughtful choice for Valentine's Day, anniversaries, or simply showing someone you care.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Anniversary/happy-1-year-anniversary-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Anniversary/happy-1-year-anniversary-gift-box-02.webp"
+      ],
+      "shortDescription": "A compact first-anniversary gift with a broad red bow.",
+      "description": "A compact first-anniversary gift with a broad red bow. The bow crosses a low, dark box and frames a gold-coloured milestone message on the lid.",
+      "contents": [
+        {
+          "label": "Anniversary presentation box",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-015": {
+      "name": "Personalized Birthday Gift Box",
+      "sourceDescription": "A birthday-ready gift setup designed to make the celebration feel more personal. A simple option for surprising someone with a thoughtful, neatly presented gift.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Birthday/personalized-birthday-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Birthday/personalized-birthday-gift-box-02.webp"
+      ],
+      "shortDescription": "A black and gold-coloured birthday keepsake box.",
+      "description": "A black and gold-coloured birthday keepsake box. The square lid carries a circular birthday message, with a matching gold-coloured bow above it.",
+      "contents": [
+        {
+          "label": "Personalized birthday box",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-016": {
+      "name": "Valentine Teddy Snack Box",
+      "sourceDescription": "A romantic gift arrangement designed for meaningful occasions and personal surprises. A thoughtful choice for Valentine's Day, anniversaries, or simply showing someone you care.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-snack-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-snack-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-snack-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-snack-box-04.webp"
+      ],
+      "shortDescription": "A bright red Valentine box built around a teddy and wrapped snacks.",
+      "description": "A bright red Valentine box built around a teddy and wrapped snacks. The plush sits beside the treats above a long message panel and a red bow.",
+      "contents": [
+        {
+          "label": "Red box",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Packaged snacks",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "valentines-day"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-017": {
+      "name": "Valentine Teddy Mug Gift Box",
+      "sourceDescription": "A romantic gift arrangement designed for meaningful occasions and personal surprises. A thoughtful choice for Valentine's Day, anniversaries, or simply showing someone you care.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-mug-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-mug-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-mug-gift-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-mug-gift-box-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-mug-gift-box-05.webp"
+      ],
+      "shortDescription": "A Valentine gift with a teddy and red mug in an open tray.",
+      "description": "A Valentine gift with a teddy and red mug in an open tray. The matching red accents connect the upright plush, mug and wrapped treats with the message on the front.",
+      "contents": [
+        {
+          "label": "Gift tray",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Mug",
+          "quantity": null
+        },
+        {
+          "label": "Packaged treats",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "valentines-day"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-018": {
+      "name": "Pink Floral Mug Basket",
+      "sourceDescription": "A coordinated gift setup combining flowers with a mug for a practical and personal presentation. A friendly choice for birthdays, thank-yous, celebrations, or everyday surprises.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers & Mugs/pink-floral-mug-basket-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Mugs/pink-floral-mug-basket-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Mugs/pink-floral-mug-basket-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Mugs/pink-floral-mug-basket-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Mugs/pink-floral-mug-basket-05.webp"
+      ],
+      "shortDescription": "A pale pink flower basket centred on a white mug.",
+      "description": "A pale pink flower basket centred on a white mug. The mug rises among the roses in a woven presentation with a subdued cream and blush palette.",
+      "contents": [
+        {
+          "label": "Woven basket",
+          "quantity": null
+        },
+        {
+          "label": "Mug",
+          "quantity": null
+        },
+        {
+          "label": "Pink flowers",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "thank-you"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-019": {
+      "name": "Valentine Perfume Teddy Photo Box",
+      "sourceDescription": "A romantic gift arrangement designed for meaningful occasions and personal surprises. A thoughtful choice for Valentine's Day, anniversaries, or simply showing someone you care.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-perfume-teddy-photo-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-perfume-teddy-photo-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-perfume-teddy-photo-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-perfume-teddy-photo-box-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-perfume-teddy-photo-box-05.webp"
+      ],
+      "shortDescription": "A red Valentine box with a teddy, photo display and fragrance.",
+      "description": "A red Valentine box with a teddy, photo display and fragrance. The open tray sets the photo upright next to the plush and dark bottle, against a bright red front panel.",
+      "contents": [
+        {
+          "label": "Red presentation box",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Photo display",
+          "quantity": null
+        },
+        {
+          "label": "Fragrance",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "valentines-day"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-020": {
+      "name": "Burning Gift Box",
+      "sourceDescription": "A distinctive gift-box concept designed to make the unboxing part of the experience. A memorable option for celebrations, surprises, and personalized gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Special Gift Boxes/burning-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Special Gift Boxes/burning-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Special Gift Boxes/burning-gift-box-03.webp"
+      ],
+      "shortDescription": "A small round gift with a vivid red ribbon.",
+      "description": "A small round gift with a vivid red ribbon. The compact shape and ribbon are visible in the gallery; the closed presentation does not establish the items inside.",
+      "contents": [
+        {
+          "label": "Round presentation box",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-021": {
+      "name": "White Teddy Biscuit Gift Basket",
+      "sourceDescription": "A fun gift arrangement combining a teddy-inspired touch with snacks for an easy, cheerful surprise. Suitable for birthdays, congratulations, get-well gifts, or casual celebrations.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscuit-gift-basket-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscuit-gift-basket-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscuit-gift-basket-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscuit-gift-basket-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscuit-gift-basket-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscuit-gift-basket-06.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscuit-gift-basket-07.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscuit-gift-basket-08.webp"
+      ],
+      "shortDescription": "A round white basket with a teddy and biscuit treats.",
+      "description": "A round white basket with a teddy and biscuit treats. A black bow anchors the white exterior while the plush and red-wrapped snacks sit above its rim.",
+      "contents": [
+        {
+          "label": "White basket",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Packaged biscuits",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-022": {
+      "name": "Pink Teddy Photo Explosion Box",
+      "sourceDescription": "A keepsake-style gift designed around photos, memories, and personal details. A thoughtful choice for birthdays, anniversaries, friendships, or meaningful milestones.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/pink-teddy-photo-explosion-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/pink-teddy-photo-explosion-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/pink-teddy-photo-explosion-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/pink-teddy-photo-explosion-box-04.webp"
+      ],
+      "shortDescription": "An open pink photo box with a white teddy at its centre.",
+      "description": "An open pink photo box with a white teddy at its centre. The upright pink photo panels surround the plush, giving the arrangement the look of a small display cabinet.",
+      "contents": [
+        {
+          "label": "Pink explosion box",
+          "quantity": null
+        },
+        {
+          "label": "Photo panels",
+          "quantity": null
+        },
+        {
+          "label": "White teddy",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-023": {
+      "name": "Pink Rose Mug & Teddy Gift Box",
+      "sourceDescription": "A coordinated gift setup combining flowers with a mug for a practical and personal presentation. A friendly choice for birthdays, thank-yous, celebrations, or everyday surprises.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers & Mugs/pink-rose-mug-and-teddy-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Mugs/pink-rose-mug-and-teddy-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Mugs/pink-rose-mug-and-teddy-gift-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Mugs/pink-rose-mug-and-teddy-gift-box-04.webp"
+      ],
+      "shortDescription": "A hot-pink box arranged around a mug, teddy and pale roses.",
+      "description": "A hot-pink box arranged around a mug, teddy and pale roses. The low flower bed sits in front of a tall pink display panel, with the mug and plush visible above it.",
+      "contents": [
+        {
+          "label": "Pink gift box",
+          "quantity": null
+        },
+        {
+          "label": "Mug",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Pale roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "thank-you"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-024": {
+      "name": "Personalized Character Snack Bucket",
+      "sourceDescription": "A snack-focused gift arrangement made for sharing, celebrating, or sending an easy surprise. A casual choice for birthdays, movie nights, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Snacks/personalized-character-snack-bucket-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Snacks/personalized-character-snack-bucket-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Snacks/personalized-character-snack-bucket-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Snacks/personalized-character-snack-bucket-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Snacks/personalized-character-snack-bucket-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Snacks/personalized-character-snack-bucket-06.webp",
+        "Gifts & Occasions/Boxes Gifts/Snacks/personalized-character-snack-bucket-07.webp",
+        "Gifts & Occasions/Boxes Gifts/Snacks/personalized-character-snack-bucket-08.webp",
+        "Gifts & Occasions/Boxes Gifts/Snacks/personalized-character-snack-bucket-09.webp",
+        "Gifts & Occasions/Boxes Gifts/Snacks/personalized-character-snack-bucket-10.webp"
+      ],
+      "shortDescription": "An initialled snack bucket with bright character-themed treats.",
+      "description": "An initialled snack bucket with bright character-themed treats. The open bucket keeps the mix of wrapped snacks visible above a large initial on its front.",
+      "contents": [
+        {
+          "label": "Personalized bucket",
+          "quantity": null
+        },
+        {
+          "label": "Packaged snacks",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-025": {
+      "name": "Red Rose Teddy Display Gift Bag",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/red-rose-teddy-display-gift-bag-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/red-rose-teddy-display-gift-bag-02.webp"
+      ],
+      "shortDescription": "A black window bag that displays a red rose teddy.",
+      "description": "A black window bag that displays a red rose teddy. The front window shows the red arrangement while the handles and dark frame keep its shape visible.",
+      "contents": [
+        {
+          "label": "Window display bag",
+          "quantity": null
+        },
+        {
+          "label": "Rose teddy",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "valentines-day"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-028": {
+      "name": "Hot Air Balloon Photo Gift Basket",
+      "sourceDescription": "A keepsake-style gift designed around photos, memories, and personal details. A thoughtful choice for birthdays, anniversaries, friendships, or meaningful milestones.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/hot-air-balloon-photo-gift-basket-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/hot-air-balloon-photo-gift-basket-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/hot-air-balloon-photo-gift-basket-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/hot-air-balloon-photo-gift-basket-04.webp"
+      ],
+      "shortDescription": "A balloon-shaped display above a small photo gift basket.",
+      "description": "A balloon-shaped display above a small photo gift basket. The striped balloon outline and suspended basket frame the photos and keepsakes at the bottom.",
+      "contents": [
+        {
+          "label": "Balloon-style presentation",
+          "quantity": null
+        },
+        {
+          "label": "Photo display",
+          "quantity": null
+        },
+        {
+          "label": "Gift basket",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-029": {
+      "name": "White Rose Perfume Gift Box",
+      "sourceDescription": "A gift arrangement that pairs flowers with a fragrance-focused presentation for an elegant, ready-to-gift look. Suitable for birthdays, anniversaries, celebrations, and special surprises.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/white-rose-perfume-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/white-rose-perfume-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/white-rose-perfume-gift-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/white-rose-perfume-gift-box-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/white-rose-perfume-gift-box-05.webp"
+      ],
+      "shortDescription": "An open drawer-style box with a dark fragrance bottle and contrasting roses.",
+      "description": "An open drawer-style box with a dark fragrance bottle and contrasting roses. The central bottle stands out against the pale flowers and the red outer flower bed.",
+      "contents": [
+        {
+          "label": "Presentation box",
+          "quantity": null
+        },
+        {
+          "label": "Roses",
+          "quantity": null
+        },
+        {
+          "label": "Fragrance",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-030": {
+      "name": "White Teddy Snack Basket",
+      "sourceDescription": "A fun gift arrangement combining a teddy-inspired touch with snacks for an easy, cheerful surprise. Suitable for birthdays, congratulations, get-well gifts, or casual celebrations.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-snack-basket-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-snack-basket-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-snack-basket-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-snack-basket-04.webp"
+      ],
+      "shortDescription": "A white teddy surrounded by bright wrapped snacks.",
+      "description": "A white teddy surrounded by bright wrapped snacks. The plush rises over a silver-toned basket with red wrapping and a bow tied across the front.",
+      "contents": [
+        {
+          "label": "Gift basket",
+          "quantity": null
+        },
+        {
+          "label": "White teddy",
+          "quantity": null
+        },
+        {
+          "label": "Packaged snacks",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-031": {
+      "name": "Personalized Red Rose & Chocolate Drawer Box",
+      "sourceDescription": "A romantic gift arrangement designed for meaningful occasions and personal surprises. A thoughtful choice for Valentine's Day, anniversaries, or simply showing someone you care.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Romantic/personalized-red-rose-and-chocolate-drawer-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Romantic/personalized-red-rose-and-chocolate-drawer-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Romantic/personalized-red-rose-and-chocolate-drawer-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Romantic/personalized-red-rose-and-chocolate-drawer-box-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Romantic/personalized-red-rose-and-chocolate-drawer-box-05.webp"
+      ],
+      "shortDescription": "A red drawer box with a personalized message and red roses.",
+      "description": "A red drawer box with a personalized message and red roses. The bow and lettering are displayed when closed; the open photographs show the shallow chocolate drawer and flower details.",
+      "contents": [
+        {
+          "label": "Red drawer box",
+          "quantity": null
+        },
+        {
+          "label": "Rose detail",
+          "quantity": null
+        },
+        {
+          "label": "Packaged chocolates",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-032": {
+      "name": "Valentine Teddy Biscoff Gift Box",
+      "sourceDescription": "A romantic gift arrangement designed for meaningful occasions and personal surprises. A thoughtful choice for Valentine's Day, anniversaries, or simply showing someone you care.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-biscoff-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-biscoff-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-biscoff-gift-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-biscoff-gift-box-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-biscoff-gift-box-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-biscoff-gift-box-06.webp",
+        "Gifts & Occasions/Boxes Gifts/Valentine/valentine-teddy-biscoff-gift-box-07.webp"
+      ],
+      "shortDescription": "A Valentine teddy and biscuit gift in an open red box.",
+      "description": "A Valentine teddy and biscuit gift in an open red box. The teddy’s red accents sit beside the packaged biscuits, with the message panel raised behind them.",
+      "contents": [
+        {
+          "label": "Red box",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Packaged biscuits",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "valentines-day"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-033": {
+      "name": "Luxury Rose & Perfume Presentation Box",
+      "sourceDescription": "A gift arrangement that pairs flowers with a fragrance-focused presentation for an elegant, ready-to-gift look. Suitable for birthdays, anniversaries, celebrations, and special surprises.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/luxury-rose-and-perfume-presentation-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/luxury-rose-and-perfume-presentation-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/luxury-rose-and-perfume-presentation-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/luxury-rose-and-perfume-presentation-box-04.webp"
+      ],
+      "shortDescription": "A dark presentation case lined with red and white roses.",
+      "description": "A dark presentation case lined with red and white roses. Opening the case reveals a fragrance presentation below the bright flower-lined panels.",
+      "contents": [
+        {
+          "label": "Dark presentation case",
+          "quantity": null
+        },
+        {
+          "label": "Red and white roses",
+          "quantity": null
+        },
+        {
+          "label": "Fragrance",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-034": {
+      "name": "White Teddy Biscoff Gift Basket",
+      "sourceDescription": "A fun gift arrangement combining a teddy-inspired touch with snacks for an easy, cheerful surprise. Suitable for birthdays, congratulations, get-well gifts, or casual celebrations.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscoff-gift-basket-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscoff-gift-basket-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscoff-gift-basket-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscoff-gift-basket-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscoff-gift-basket-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscoff-gift-basket-06.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscoff-gift-basket-07.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscoff-gift-basket-08.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscoff-gift-basket-09.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscoff-gift-basket-10.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscoff-gift-basket-11.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/white-teddy-biscoff-gift-basket-12.webp"
+      ],
+      "shortDescription": "A white teddy biscuit basket tied with a red bow.",
+      "description": "A white teddy biscuit basket tied with a red bow. The plush and wrapped biscuits sit high above the basket, with slender decorative stems framing the display.",
+      "contents": [
+        {
+          "label": "Gift basket",
+          "quantity": null
+        },
+        {
+          "label": "White teddy",
+          "quantity": null
+        },
+        {
+          "label": "Packaged biscuits",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-035": {
+      "name": "Wooden Personalized Photo Keepsake Box",
+      "sourceDescription": "A keepsake-style gift designed around photos, memories, and personal details. A thoughtful choice for birthdays, anniversaries, friendships, or meaningful milestones.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/wooden-personalized-photo-keepsake-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/wooden-personalized-photo-keepsake-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/wooden-personalized-photo-keepsake-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/wooden-personalized-photo-keepsake-box-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/wooden-personalized-photo-keepsake-box-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/wooden-personalized-photo-keepsake-box-06.webp"
+      ],
+      "shortDescription": "A photo keepsake presented in an open wooden-style box.",
+      "description": "A photo keepsake presented in an open wooden-style box. The hinged lid displays the photographs above the two compartments; their exact smaller fillers are unclear in the gallery.",
+      "contents": [
+        {
+          "label": "Keepsake box",
+          "quantity": null
+        },
+        {
+          "label": "Photo display",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-037": {
+      "name": "10-Day Love Countdown Wooden Gift",
+      "sourceDescription": "A keepsake-style gift designed around photos, memories, and personal details. A thoughtful choice for birthdays, anniversaries, friendships, or meaningful milestones.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/10-day-love-countdown-wooden-gift-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/10-day-love-countdown-wooden-gift-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/10-day-love-countdown-wooden-gift-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/10-day-love-countdown-wooden-gift-04.webp"
+      ],
+      "shortDescription": "A ten-day love countdown displayed on a wooden-style board.",
+      "description": "A ten-day love countdown displayed on a wooden-style board. The gallery shows slim numbered pieces arranged together below the countdown header.",
+      "contents": [
+        {
+          "label": "Countdown board",
+          "quantity": null
+        },
+        {
+          "label": "Numbered countdown pieces",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "valentines-day"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-038": {
+      "name": "Arabic Personalized Snack Gift Basket",
+      "sourceDescription": "A snack-focused gift arrangement made for sharing, celebrating, or sending an easy surprise. A casual choice for birthdays, movie nights, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Snacks/arabic-personalized-snack-gift-basket-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Snacks/arabic-personalized-snack-gift-basket-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Snacks/arabic-personalized-snack-gift-basket-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Snacks/arabic-personalized-snack-gift-basket-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Snacks/arabic-personalized-snack-gift-basket-05.webp"
+      ],
+      "shortDescription": "A red snack basket with Arabic lettering across the front.",
+      "description": "A red snack basket with Arabic lettering across the front. The open arrangement pairs a teddy accent with an upright assortment of colourfully wrapped treats.",
+      "contents": [
+        {
+          "label": "Red basket",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Packaged snacks",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-039": {
+      "name": "Personalized White Rose Hatbox",
+      "sourceDescription": "A flower-led gift arrangement presented for easy, thoughtful gifting. A simple choice for birthdays, congratulations, anniversaries, thank-yous, or adding a little color to someone's day.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers/personalized-white-rose-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/personalized-white-rose-hatbox-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/personalized-white-rose-hatbox-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/personalized-white-rose-hatbox-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/personalized-white-rose-hatbox-05.webp"
+      ],
+      "shortDescription": "A pink personalized hatbox filled with white roses.",
+      "description": "A pink personalized hatbox filled with white roses. The pale flowers and bow in the lifted round lid contrast with the handwritten-style front detail.",
+      "contents": [
+        {
+          "label": "Pink hatbox",
+          "quantity": null
+        },
+        {
+          "label": "White roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "thank-you"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-040": {
+      "name": "White Rose Drawer Gift Box",
+      "sourceDescription": "A flower-led gift arrangement presented for easy, thoughtful gifting. A simple choice for birthdays, congratulations, anniversaries, thank-yous, or adding a little color to someone's day.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers/white-rose-drawer-gift-box-01.webp"
+      ],
+      "shortDescription": "A white flower gift box presented with an open lower compartment.",
+      "description": "A white flower gift box presented with an open lower compartment. The gallery shows pale flowers set against the white presentation and gives a view of the layered drawer format.",
+      "contents": [
+        {
+          "label": "White drawer box",
+          "quantity": null
+        },
+        {
+          "label": "White roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "thank-you"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-041": {
+      "name": "Graduation Photo & Rose Hatbox",
+      "sourceDescription": "A graduation-themed gift designed to celebrate the milestone with a memorable presentation. A thoughtful choice for congratulating a graduate and marking the achievement.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-photo-and-rose-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-photo-and-rose-hatbox-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-photo-and-rose-hatbox-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-photo-and-rose-hatbox-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-photo-and-rose-hatbox-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-photo-and-rose-hatbox-06.webp"
+      ],
+      "shortDescription": "A black graduation hatbox with red roses and a photo detail.",
+      "description": "A black graduation hatbox with red roses and a photo detail. The round lid carries the graduation styling, while the deep red flower bed frames the memory in the centre.",
+      "contents": [
+        {
+          "label": "Graduation hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        },
+        {
+          "label": "Photo display",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "graduation"
+      ],
+      "recipientTags": [
+        "Graduate"
+      ]
+    },
+    "B6-BOX-042": {
+      "name": "Personalized Black Rose Hatbox",
+      "sourceDescription": "A flower-led gift arrangement presented for easy, thoughtful gifting. A simple choice for birthdays, congratulations, anniversaries, thank-yous, or adding a little color to someone's day.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers/personalized-black-rose-hatbox-01.webp"
+      ],
+      "shortDescription": "A dark round hatbox with red roses and personalization on the front.",
+      "description": "A dark round hatbox with red roses and personalization on the front. The black lid and container put the colour of the dense flower bed in focus.",
+      "contents": [
+        {
+          "label": "Black hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-043": {
+      "name": "White Acrylic Rose Display Box",
+      "sourceDescription": "A flower-led gift arrangement presented for easy, thoughtful gifting. A simple choice for birthdays, congratulations, anniversaries, thank-yous, or adding a little color to someone's day.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers/white-acrylic-rose-display-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/white-acrylic-rose-display-box-02.webp"
+      ],
+      "shortDescription": "A white acrylic-style display box framing red roses.",
+      "description": "A white acrylic-style display box framing red roses. Its open rectangular front keeps the flower arrangement visible and the pale frame defines the edges.",
+      "contents": [
+        {
+          "label": "White display box",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-044": {
+      "name": "Black Heart Rose Gift Box - White Bow",
+      "sourceDescription": "A flower-led gift arrangement presented for easy, thoughtful gifting. A simple choice for birthdays, congratulations, anniversaries, thank-yous, or adding a little color to someone's day.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers/black-heart-rose-gift-box-white-bow-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/black-heart-rose-gift-box-white-bow-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/black-heart-rose-gift-box-white-bow-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/black-heart-rose-gift-box-white-bow-04.webp"
+      ],
+      "shortDescription": "A black heart-shaped rose gift finished with a white bow.",
+      "description": "A black heart-shaped rose gift finished with a white bow. The contrast between the dark wall, bright bow and deep red flowers gives the heart a clean outline.",
+      "contents": [
+        {
+          "label": "Black heart box",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "valentines-day"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-045": {
+      "name": "Red Round Teddy Gift Box",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/red-round-teddy-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/red-round-teddy-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/red-round-teddy-gift-box-03.webp"
+      ],
+      "shortDescription": "A red round teddy box with dark ribbon details.",
+      "description": "A red round teddy box with dark ribbon details. The teddy is nestled among pale and red flowers, with a black bow across the red lid and front.",
+      "contents": [
+        {
+          "label": "Red round box",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Flowers",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-046": {
+      "name": "Pink Teddy Hatbox",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-hatbox-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-hatbox-03.webp"
+      ],
+      "shortDescription": "A pink hatbox with a seated teddy and a small floral accent.",
+      "description": "A pink hatbox with a seated teddy and a small floral accent. The plush is the focus of this tall arrangement, framed by the pale pink container and a rose detail.",
+      "contents": [
+        {
+          "label": "Pink hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Flower accent",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-048": {
+      "name": "Luxury Beauty & Floral Gift Basket",
+      "sourceDescription": "A self-care focused gift arrangement created for a relaxing, thoughtful presentation. A nice choice for birthdays, thank-yous, recovery gifts, or a simple pick-me-up.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Self-Care/luxury-beauty-and-floral-gift-basket-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/luxury-beauty-and-floral-gift-basket-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/luxury-beauty-and-floral-gift-basket-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/luxury-beauty-and-floral-gift-basket-04.webp"
+      ],
+      "shortDescription": "A wide beauty and floral basket with soft pink ribbons.",
+      "description": "A wide beauty and floral basket with soft pink ribbons. Pale and pink flowers sit around the upright beauty products, with a shallow pale container keeping the display open.",
+      "contents": [
+        {
+          "label": "Presentation basket",
+          "quantity": null
+        },
+        {
+          "label": "Flowers",
+          "quantity": null
+        },
+        {
+          "label": "Beauty products",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "thank-you"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-049": {
+      "name": "Ramadan Chocolate Prayer Gift",
+      "sourceDescription": "A seasonal gift arrangement designed around the occasion with a ready-to-present look. A simple way to make holiday or event gifting feel more considered.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Seasonal/ramadan-chocolate-prayer-gift-01.webp"
+      ],
+      "shortDescription": "A Ramadan gift with packaged chocolate and a prayer-themed presentation.",
+      "description": "A Ramadan gift with packaged chocolate and a prayer-themed presentation. The tall arrangement sets the wrapped chocolate above a decorated holder; the exact prayer accessory is unclear in the photograph.",
+      "contents": [
+        {
+          "label": "Prayer-themed holder",
+          "quantity": null
+        },
+        {
+          "label": "Packaged chocolates",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "ramadan"
+      ],
+      "recipientTags": [
+        "Family"
+      ]
+    },
+    "B6-BOX-051": {
+      "name": "20th Birthday Cash Gift Tray",
+      "sourceDescription": "A birthday-ready gift setup designed to make the celebration feel more personal. A simple option for surprising someone with a thoughtful, neatly presented gift.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Birthday/20th-birthday-cash-gift-tray-01.webp"
+      ],
+      "shortDescription": "A lighted-style tray celebrating a twentieth birthday.",
+      "description": "A lighted-style tray celebrating a twentieth birthday. The photograph shows gold-coloured balloon accents and an open area for presenting a cash gift.",
+      "contents": [
+        {
+          "label": "Birthday presentation tray",
+          "quantity": null
+        },
+        {
+          "label": "Decorative balloon accents",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-052": {
+      "name": "Red Rose Electronics Gift Box",
+      "sourceDescription": "A polished gift arrangement designed for a more elevated presentation. Suitable for important celebrations, milestones, thank-yous, or occasions where the presentation matters as much as the gift.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Premium Gifts/red-rose-electronics-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Premium Gifts/red-rose-electronics-gift-box-02.webp"
+      ],
+      "shortDescription": "A red rose gift box with a compartment for electronics.",
+      "description": "A red rose gift box with a compartment for electronics. The lifted red lid and flower detail sit above a contrasting dark compartment shown in the open gallery views.",
+      "contents": [
+        {
+          "label": "Red presentation box",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        },
+        {
+          "label": "Electronics display compartment",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-054": {
+      "name": "Pink Floral Initial Hatbox",
+      "sourceDescription": "A flower-led gift arrangement presented for easy, thoughtful gifting. A simple choice for birthdays, congratulations, anniversaries, thank-yous, or adding a little color to someone's day.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers/pink-floral-initial-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/pink-floral-initial-hatbox-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/pink-floral-initial-hatbox-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/pink-floral-initial-hatbox-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/pink-floral-initial-hatbox-05.webp"
+      ],
+      "shortDescription": "A pink round hatbox with pale pink and cream flowers and a script initial.",
+      "description": "A pink round hatbox with pale pink and cream flowers and a script initial. Viewed from above, the flowers fill the open rim while warmer pink accents stand out against the cream bloom heads. The script initial sits low on the otherwise plain pink front.",
+      "contents": [
+        {
+          "label": "Pink round hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Pink and cream floral arrangement",
+          "quantity": null
+        },
+        {
+          "label": "Initial detail",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "thank-you"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-056": {
+      "name": "Pink Teddy & White Rose Personalized Hatbox",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-and-white-rose-personalized-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-and-white-rose-personalized-hatbox-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-and-white-rose-personalized-hatbox-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-and-white-rose-personalized-hatbox-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-and-white-rose-personalized-hatbox-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-and-white-rose-personalized-hatbox-06.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-and-white-rose-personalized-hatbox-07.webp"
+      ],
+      "shortDescription": "A blush personalized hatbox with white roses and a yellow teddy accent.",
+      "description": "A blush personalized hatbox with white roses and a yellow teddy accent. The white rose bed and yellow plush detail sit above a pink wall decorated with slender pale ribbons.",
+      "contents": [
+        {
+          "label": "Pink hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Teddy detail",
+          "quantity": null
+        },
+        {
+          "label": "White roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-058": {
+      "name": "Lion King Character Gift Hatbox",
+      "sourceDescription": "A character-themed gift arrangement with a playful presentation. A fun choice for fans, birthdays, celebrations, or adding a personal theme to the surprise.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Character Gifts/lion-king-character-gift-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Character Gifts/lion-king-character-gift-hatbox-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Character Gifts/lion-king-character-gift-hatbox-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Character Gifts/lion-king-character-gift-hatbox-04.webp"
+      ],
+      "shortDescription": "A black hatbox with a lion-themed character and yellow accents.",
+      "description": "A black hatbox with a lion-themed character and yellow accents. A warm yellow character sits near the lower front while the teddy and flowers frame the dark round backdrop.",
+      "contents": [
+        {
+          "label": "Black hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Character plush",
+          "quantity": null
+        },
+        {
+          "label": "Flower accents",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Child"
+      ]
+    },
+    "B6-BOX-059": {
+      "name": "Personalized Teddy & Red Rose Hatbox",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/personalized-teddy-and-red-rose-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/personalized-teddy-and-red-rose-hatbox-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/personalized-teddy-and-red-rose-hatbox-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/personalized-teddy-and-red-rose-hatbox-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/personalized-teddy-and-red-rose-hatbox-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/personalized-teddy-and-red-rose-hatbox-06.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/personalized-teddy-and-red-rose-hatbox-07.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/personalized-teddy-and-red-rose-hatbox-08.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/personalized-teddy-and-red-rose-hatbox-09.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/personalized-teddy-and-red-rose-hatbox-10.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/personalized-teddy-and-red-rose-hatbox-11.webp"
+      ],
+      "shortDescription": "A black name hatbox with a teddy and red roses.",
+      "description": "A black name hatbox with a teddy and red roses. A small plush sits above the deep red flower ring, with script lettering visible against the dark exterior.",
+      "contents": [
+        {
+          "label": "Black hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "birthday"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-060": {
+      "name": "Black Yellow Flower Anniversary Hatbox",
+      "sourceDescription": "A romantic gift arrangement designed for meaningful occasions and personal surprises. A thoughtful choice for Valentine's Day, anniversaries, or simply showing someone you care.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Anniversary/black-yellow-flower-anniversary-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Anniversary/black-yellow-flower-anniversary-hatbox-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Anniversary/black-yellow-flower-anniversary-hatbox-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Anniversary/black-yellow-flower-anniversary-hatbox-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Anniversary/black-yellow-flower-anniversary-hatbox-05.webp"
+      ],
+      "shortDescription": "A black anniversary hatbox filled with bright yellow flowers.",
+      "description": "A black anniversary hatbox filled with bright yellow flowers. The vivid yellow bed contrasts with the black lid, dark ribbon and gold-coloured milestone lettering.",
+      "contents": [
+        {
+          "label": "Black hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Yellow flowers",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-061": {
+      "name": "Personalized Teddy & Rose Date Hatbox",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/personalized-teddy-and-rose-date-hatbox-01.webp"
+      ],
+      "shortDescription": "A dated round box with a teddy among red roses.",
+      "description": "A dated round box with a teddy among red roses. Red flowers fill the rim below the teddy and the date is placed on the black exterior.",
+      "contents": [
+        {
+          "label": "Round hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-062": {
+      "name": "Hexagon Photo Explosion Gift Box",
+      "sourceDescription": "A keepsake-style gift designed around photos, memories, and personal details. A thoughtful choice for birthdays, anniversaries, friendships, or meaningful milestones.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/hexagon-photo-explosion-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/hexagon-photo-explosion-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/hexagon-photo-explosion-gift-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/hexagon-photo-explosion-gift-box-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/hexagon-photo-explosion-gift-box-05.webp"
+      ],
+      "shortDescription": "A hexagonal box that unfolds into a radial photo display.",
+      "description": "A hexagonal box that unfolds into a radial photo display. The closed black box has a bold ribbon; opening it reveals several angled photo panels around the centre.",
+      "contents": [
+        {
+          "label": "Hexagonal explosion box",
+          "quantity": null
+        },
+        {
+          "label": "Photo panels",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "birthday"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-064": {
+      "name": "Plush Snack Gift Basket",
+      "sourceDescription": "A fun gift arrangement combining a teddy-inspired touch with snacks for an easy, cheerful surprise. Suitable for birthdays, congratulations, get-well gifts, or casual celebrations.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/plush-snack-gift-basket-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/plush-snack-gift-basket-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/plush-snack-gift-basket-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/plush-snack-gift-basket-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/plush-snack-gift-basket-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/plush-snack-gift-basket-06.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Snacks/plush-snack-gift-basket-07.webp"
+      ],
+      "shortDescription": "A pale woven snack basket with a large plush character.",
+      "description": "A pale woven snack basket with a large plush character. The upright plush and smaller wrapped treats are arranged above a shallow, textured basket.",
+      "contents": [
+        {
+          "label": "Woven basket",
+          "quantity": null
+        },
+        {
+          "label": "Plush toy",
+          "quantity": null
+        },
+        {
+          "label": "Packaged snacks",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Child"
+      ]
+    },
+    "B6-BOX-065": {
+      "name": "Red Hexagonal Beauty Gift Box",
+      "sourceDescription": "A self-care focused gift arrangement created for a relaxing, thoughtful presentation. A nice choice for birthdays, thank-yous, recovery gifts, or a simple pick-me-up.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Self-Care/red-hexagonal-beauty-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Self-Care/red-hexagonal-beauty-gift-box-02.webp"
+      ],
+      "shortDescription": "A red hexagonal beauty box with a hinged display lid.",
+      "description": "A red hexagonal beauty box with a hinged display lid. The opened shape shows beauty products around pale flowers, with a dark bow on the red front.",
+      "contents": [
+        {
+          "label": "Red hexagonal box",
+          "quantity": null
+        },
+        {
+          "label": "Beauty products",
+          "quantity": null
+        },
+        {
+          "label": "Flowers",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-066": {
+      "name": "Dala Perfume & Red Rose Hatbox",
+      "sourceDescription": "A gift arrangement that pairs flowers with a fragrance-focused presentation for an elegant, ready-to-gift look. Suitable for birthdays, anniversaries, celebrations, and special surprises.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/dala-perfume-and-red-rose-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/dala-perfume-and-red-rose-hatbox-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/dala-perfume-and-red-rose-hatbox-03.webp"
+      ],
+      "shortDescription": "A dark round hatbox with red roses and a central fragrance presentation.",
+      "description": "A dark round hatbox with red roses and a central fragrance presentation. The black container and gold-coloured name detail frame the dense red flower bed and bottle.",
+      "contents": [
+        {
+          "label": "Black hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        },
+        {
+          "label": "Fragrance",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "valentines-day"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-067": {
+      "name": "Graduation Memory Gift Box",
+      "sourceDescription": "A graduation-themed gift designed to celebrate the milestone with a memorable presentation. A thoughtful choice for congratulating a graduate and marking the achievement.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-memory-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-memory-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-memory-gift-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-memory-gift-box-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-memory-gift-box-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-memory-gift-box-06.webp"
+      ],
+      "shortDescription": "A dark graduation memory box with gold-coloured lettering.",
+      "description": "A dark graduation memory box with gold-coloured lettering. The lid carries the graduation message, and the open photo shows the keepsake arrangement inside.",
+      "contents": [
+        {
+          "label": "Graduation memory box",
+          "quantity": null
+        },
+        {
+          "label": "Photo keepsake presentation",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "graduation"
+      ],
+      "recipientTags": [
+        "Graduate"
+      ]
+    },
+    "B6-BOX-068": {
+      "name": "Lara Personalized Teddy Rose Hatbox",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/lara-personalized-teddy-rose-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/lara-personalized-teddy-rose-hatbox-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/lara-personalized-teddy-rose-hatbox-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/lara-personalized-teddy-rose-hatbox-04.webp"
+      ],
+      "shortDescription": "A black teddy hatbox with red roses and a dated lid.",
+      "description": "A black teddy hatbox with red roses and a dated lid. The cream teddy sits above a red flower ring, with the personalized lettering carried on the separate black lid.",
+      "contents": [
+        {
+          "label": "Black hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "birthday"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-069": {
+      "name": "Red Showcase Teddy Photo Gift Box",
+      "sourceDescription": "A keepsake-style gift designed around photos, memories, and personal details. A thoughtful choice for birthdays, anniversaries, friendships, or meaningful milestones.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/red-showcase-teddy-photo-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/red-showcase-teddy-photo-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/red-showcase-teddy-photo-gift-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/red-showcase-teddy-photo-gift-box-04.webp"
+      ],
+      "shortDescription": "A red window showcase with a teddy and photo panels.",
+      "description": "A red window showcase with a teddy and photo panels. The front and sides open around the teddy, with framed photographs and small display compartments visible behind it.",
+      "contents": [
+        {
+          "label": "Red showcase",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Photo panels",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-071": {
+      "name": "Personalized Black Teddy Hatbox",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/personalized-black-teddy-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/personalized-black-teddy-hatbox-02.webp"
+      ],
+      "shortDescription": "A black teddy hatbox with a small pink bow.",
+      "description": "A black teddy hatbox with a small pink bow. The plush is the centre of the low black arrangement, offset by the pale front lettering and soft pink ribbon.",
+      "contents": [
+        {
+          "label": "Black hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-072": {
+      "name": "Birthday Teddy Rose & Chocolate Hatbox",
+      "sourceDescription": "A birthday-ready gift setup designed to make the celebration feel more personal. A simple option for surprising someone with a thoughtful, neatly presented gift.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Birthday/birthday-teddy-rose-and-chocolate-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Birthday/birthday-teddy-rose-and-chocolate-hatbox-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Birthday/birthday-teddy-rose-and-chocolate-hatbox-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Birthday/birthday-teddy-rose-and-chocolate-hatbox-04.webp"
+      ],
+      "shortDescription": "A birthday hatbox pairing a teddy, red roses and chocolates.",
+      "description": "A birthday hatbox pairing a teddy, red roses and chocolates. The cream teddy is set over the red flowers, with wrapped treats spread around the edges of the black presentation.",
+      "contents": [
+        {
+          "label": "Black hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        },
+        {
+          "label": "Packaged chocolates",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-073": {
+      "name": "Black Teddy Rose Hatbox",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/black-teddy-rose-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/black-teddy-rose-hatbox-02.webp"
+      ],
+      "shortDescription": "A black teddy and red rose hatbox with a pink front ribbon.",
+      "description": "A black teddy and red rose hatbox with a pink front ribbon. The cream plush sits just above the bright rose ring, while a pink bow marks the base.",
+      "contents": [
+        {
+          "label": "Black hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-074": {
+      "name": "Black Teddy Gift Cylinder - Silver Bow",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/black-teddy-gift-cylinder-silver-bow-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/black-teddy-gift-cylinder-silver-bow-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/black-teddy-gift-cylinder-silver-bow-03.webp"
+      ],
+      "shortDescription": "A black teddy cylinder finished with a silver-coloured bow.",
+      "description": "A black teddy cylinder finished with a silver-coloured bow. The lighter ribbon circles the dark container, while the plush and pale accents create a calm upper display.",
+      "contents": [
+        {
+          "label": "Black gift cylinder",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "thank-you"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-075": {
+      "name": "Black Rose Perfume Hatbox",
+      "sourceDescription": "A gift arrangement that pairs flowers with a fragrance-focused presentation for an elegant, ready-to-gift look. Suitable for birthdays, anniversaries, celebrations, and special surprises.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/black-rose-perfume-hatbox-01.webp"
+      ],
+      "shortDescription": "A black fragrance hatbox with a broad bed of red flowers.",
+      "description": "A black fragrance hatbox with a broad bed of red flowers. The open top foregrounds the tightly grouped reds around the central fragrance detail.",
+      "contents": [
+        {
+          "label": "Black hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        },
+        {
+          "label": "Fragrance",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-076": {
+      "name": "Pink Teddy & Floral Sports Hatbox",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-and-floral-sports-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-and-floral-sports-hatbox-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-and-floral-sports-hatbox-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-and-floral-sports-hatbox-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-and-floral-sports-hatbox-05.webp"
+      ],
+      "shortDescription": "A pink teddy hatbox with colourful floral and sports details.",
+      "description": "A pink teddy hatbox with colourful floral and sports details. Orange and pale petals run around the open rim, with the teddy and sports motif visible above a wide pale bow.",
+      "contents": [
+        {
+          "label": "Pink hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Flowers",
+          "quantity": null
+        },
+        {
+          "label": "Sports-themed accent",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-077": {
+      "name": "Red Tall Rose Hatbox",
+      "sourceDescription": "A flower-led gift arrangement presented for easy, thoughtful gifting. A simple choice for birthdays, congratulations, anniversaries, thank-yous, or adding a little color to someone's day.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers/red-tall-rose-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/red-tall-rose-hatbox-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/red-tall-rose-hatbox-03.webp"
+      ],
+      "shortDescription": "A tall red hatbox filled with matching red roses.",
+      "description": "A tall red hatbox filled with matching red roses. The extended red walls and oversized pale ribbon make this flower arrangement stand taller than a shallow heart box.",
+      "contents": [
+        {
+          "label": "Tall red hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "valentines-day"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-078": {
+      "name": "Wicker Teddy Gift Basket",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/wicker-teddy-gift-basket-01.webp"
+      ],
+      "shortDescription": "A small wicker teddy gift with a pink ribbon accent.",
+      "description": "A small wicker teddy gift with a pink ribbon accent. The compact woven basket presents a pale teddy in the centre, with bright pink finishing details against the neutral weave.",
+      "contents": [
+        {
+          "label": "Wicker basket",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "new-baby"
+      ],
+      "recipientTags": [
+        "Family"
+      ]
+    },
+    "B6-BOX-079": {
+      "name": "Preserved Rose Dome Gift Box",
+      "sourceDescription": "A rose-focused gift designed for a lasting decorative presentation. A thoughtful option for romantic occasions, anniversaries, birthdays, or keepsake-style gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Preserved Roses/preserved-rose-dome-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Preserved Roses/preserved-rose-dome-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Preserved Roses/preserved-rose-dome-gift-box-03.webp"
+      ],
+      "shortDescription": "A red rose displayed under a clear dome on a dark base.",
+      "description": "A red rose displayed under a clear dome on a dark base. The dome isolates the flower as the focal point, with a small ribbon at the top of the clear cover.",
+      "contents": [
+        {
+          "label": "Preserved rose presentation",
+          "quantity": null
+        },
+        {
+          "label": "Clear dome",
+          "quantity": null
+        },
+        {
+          "label": "Dark display base",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "valentines-day"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-080": {
+      "name": "Bleu de Chanel Rose Presentation Box",
+      "sourceDescription": "A gift arrangement that pairs flowers with a fragrance-focused presentation for an elegant, ready-to-gift look. Suitable for birthdays, anniversaries, celebrations, and special surprises.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/bleu-de-chanel-rose-presentation-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/bleu-de-chanel-rose-presentation-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/bleu-de-chanel-rose-presentation-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/bleu-de-chanel-rose-presentation-box-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/bleu-de-chanel-rose-presentation-box-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/bleu-de-chanel-rose-presentation-box-06.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/bleu-de-chanel-rose-presentation-box-07.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/bleu-de-chanel-rose-presentation-box-08.webp"
+      ],
+      "shortDescription": "A dark fragrance presentation surrounded by red roses.",
+      "description": "A dark fragrance presentation surrounded by red roses. The bottle and its dark presentation are held within a low square arrangement of intense red blooms.",
+      "contents": [
+        {
+          "label": "Dark presentation box",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        },
+        {
+          "label": "Fragrance",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-081": {
+      "name": "Burgundy Rose Perfume Gift Box",
+      "sourceDescription": "A gift arrangement that pairs flowers with a fragrance-focused presentation for an elegant, ready-to-gift look. Suitable for birthdays, anniversaries, celebrations, and special surprises.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/burgundy-rose-perfume-gift-box-01.webp"
+      ],
+      "shortDescription": "A deep burgundy rose and fragrance arrangement.",
+      "description": "A deep burgundy rose and fragrance arrangement. The close view emphasizes the deep pink and burgundy petals around the dark fragrance presentation.",
+      "contents": [
+        {
+          "label": "Presentation box",
+          "quantity": null
+        },
+        {
+          "label": "Burgundy roses",
+          "quantity": null
+        },
+        {
+          "label": "Fragrance",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-082": {
+      "name": "Black Heart Red Rose Perfume Box",
+      "sourceDescription": "A gift arrangement that pairs flowers with a fragrance-focused presentation for an elegant, ready-to-gift look. Suitable for birthdays, anniversaries, celebrations, and special surprises.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/black-heart-red-rose-perfume-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/black-heart-red-rose-perfume-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/black-heart-red-rose-perfume-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/black-heart-red-rose-perfume-box-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/black-heart-red-rose-perfume-box-05.webp"
+      ],
+      "shortDescription": "A black heart box with red roses around a dark perfume bottle.",
+      "description": "A black heart box with red roses around a dark perfume bottle. A dark bow mirrors the black heart outline while the flower bed keeps the fragrance at the centre.",
+      "contents": [
+        {
+          "label": "Black heart box",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        },
+        {
+          "label": "Fragrance",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "valentines-day"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-083": {
+      "name": "Pink Teddy Perfume Flower Hatbox",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-perfume-flower-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/pink-teddy-perfume-flower-hatbox-02.webp"
+      ],
+      "shortDescription": "A pink teddy hatbox with fragrance and pale flowers.",
+      "description": "A pink teddy hatbox with fragrance and pale flowers. A cream teddy sits above the dark bottle, flanked by lavender and pale roses and a light front bow.",
+      "contents": [
+        {
+          "label": "Pink hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Flowers",
+          "quantity": null
+        },
+        {
+          "label": "Fragrance",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-084": {
+      "name": "Red Velvet Heart Rose & Perfume Gift Box",
+      "sourceDescription": "A gift arrangement that pairs flowers with a fragrance-focused presentation for an elegant, ready-to-gift look. Suitable for birthdays, anniversaries, celebrations, and special surprises.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/red-velvet-heart-rose-and-perfume-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/red-velvet-heart-rose-and-perfume-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/red-velvet-heart-rose-and-perfume-gift-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/red-velvet-heart-rose-and-perfume-gift-box-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/red-velvet-heart-rose-and-perfume-gift-box-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/red-velvet-heart-rose-and-perfume-gift-box-06.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/red-velvet-heart-rose-and-perfume-gift-box-07.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/red-velvet-heart-rose-and-perfume-gift-box-08.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/red-velvet-heart-rose-and-perfume-gift-box-09.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/red-velvet-heart-rose-and-perfume-gift-box-10.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/red-velvet-heart-rose-and-perfume-gift-box-11.webp"
+      ],
+      "shortDescription": "A deep red heart box with red roses, fragrance and a gold-coloured bow.",
+      "description": "A deep red heart box with red roses, fragrance and a gold-coloured bow. The open views show a dark bottle set into the red rose bed. The tall red lid and the lighter ribbon make the heart outline visible from the side as well as above.",
+      "contents": [
+        {
+          "label": "Red heart presentation box",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        },
+        {
+          "label": "Fragrance",
+          "quantity": null
+        },
+        {
+          "label": "Ribbon finish",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "valentines-day"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-085": {
+      "name": "Honey Honey Pink Rose Perfume Box",
+      "sourceDescription": "A gift arrangement that pairs flowers with a fragrance-focused presentation for an elegant, ready-to-gift look. Suitable for birthdays, anniversaries, celebrations, and special surprises.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/honey-honey-pink-rose-perfume-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers & Perfume/honey-honey-pink-rose-perfume-box-02.webp"
+      ],
+      "shortDescription": "A pink rose and fragrance box with a pale bow.",
+      "description": "A pink rose and fragrance box with a pale bow. The fragrance rises through pale pink flowers above the low pink wall, with a contrasting creamy bow below.",
+      "contents": [
+        {
+          "label": "Pink round box",
+          "quantity": null
+        },
+        {
+          "label": "Pink roses",
+          "quantity": null
+        },
+        {
+          "label": "Fragrance",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-086": {
+      "name": "White Oval Yellow Flower Gift Set",
+      "sourceDescription": "A flower-led gift arrangement presented for easy, thoughtful gifting. A simple choice for birthdays, congratulations, anniversaries, thank-yous, or adding a little color to someone's day.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers/white-oval-yellow-flower-gift-set-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/white-oval-yellow-flower-gift-set-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/white-oval-yellow-flower-gift-set-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/white-oval-yellow-flower-gift-set-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/white-oval-yellow-flower-gift-set-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/white-oval-yellow-flower-gift-set-06.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/white-oval-yellow-flower-gift-set-07.webp"
+      ],
+      "shortDescription": "A white oval gift arrangement with sunny yellow flowers.",
+      "description": "A white oval gift arrangement with sunny yellow flowers. The bright yellow flower cluster occupies one end of the pale box, with the pictured packaged item displayed beside it.",
+      "contents": [
+        {
+          "label": "White oval box",
+          "quantity": null
+        },
+        {
+          "label": "Yellow flowers",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "thank-you"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-087": {
+      "name": "Black Heart Rose Gift Set",
+      "sourceDescription": "A flower-led gift arrangement presented for easy, thoughtful gifting. A simple choice for birthdays, congratulations, anniversaries, thank-yous, or adding a little color to someone's day.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers/black-heart-rose-gift-set-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/black-heart-rose-gift-set-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/black-heart-rose-gift-set-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/black-heart-rose-gift-set-04.webp"
+      ],
+      "shortDescription": "A black heart presentation with a red rose cluster and dark ribbon.",
+      "description": "A black heart presentation with a red rose cluster and dark ribbon. The gallery shows red blooms grouped on one side of the open heart, with the remaining gift display set beside them. A dark bow finishes the low black exterior.",
+      "contents": [
+        {
+          "label": "Black heart presentation box",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        },
+        {
+          "label": "Dark ribbon finish",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary",
+        "valentines-day"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-088": {
+      "name": "Teal Teddy Floral Drawer Gift Box",
+      "sourceDescription": "A ready-to-gift arrangement combining a teddy-inspired touch with flowers for a warm, personal presentation. A sweet option for birthdays, celebrations, congratulations, or just-because gifting.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/teal-teddy-floral-drawer-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/teal-teddy-floral-drawer-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/teal-teddy-floral-drawer-gift-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/teal-teddy-floral-drawer-gift-box-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/teal-teddy-floral-drawer-gift-box-05.webp",
+        "Gifts & Occasions/Boxes Gifts/Teddy & Flowers/teal-teddy-floral-drawer-gift-box-06.webp"
+      ],
+      "shortDescription": "A teal drawer box with a pink teddy and pale pink flowers.",
+      "description": "A teal drawer box with a pink teddy and pale pink flowers. The pink teddy rises behind the flower arrangement in the upper teal section. The matching shallow drawer and pale ribbon make the display readable from the front and side.",
+      "contents": [
+        {
+          "label": "Teal drawer presentation box",
+          "quantity": null
+        },
+        {
+          "label": "Pink teddy",
+          "quantity": null
+        },
+        {
+          "label": "Pale pink floral arrangement",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "thank-you"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-089": {
+      "name": "Black Acrylic Rose Watch Gift Box",
+      "sourceDescription": "A polished gift arrangement designed for a more elevated presentation. Suitable for important celebrations, milestones, thank-yous, or occasions where the presentation matters as much as the gift.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Premium Gifts/black-acrylic-rose-watch-gift-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Premium Gifts/black-acrylic-rose-watch-gift-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Premium Gifts/black-acrylic-rose-watch-gift-box-03.webp",
+        "Gifts & Occasions/Boxes Gifts/Premium Gifts/black-acrylic-rose-watch-gift-box-04.webp",
+        "Gifts & Occasions/Boxes Gifts/Premium Gifts/black-acrylic-rose-watch-gift-box-05.webp"
+      ],
+      "shortDescription": "A black acrylic-style watch display with red roses.",
+      "description": "A black acrylic-style watch display with red roses. The clear-sided gallery views show the display in layers, with the rose arrangement above the darker watch compartment.",
+      "contents": [
+        {
+          "label": "Black display box",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        },
+        {
+          "label": "Watch presentation",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "birthday",
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-090": {
+      "name": "Black Rose Gift Box with Lid",
+      "sourceDescription": "A flower-led gift arrangement presented for easy, thoughtful gifting. A simple choice for birthdays, congratulations, anniversaries, thank-yous, or adding a little color to someone's day.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Flowers/black-rose-gift-box-with-lid-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Flowers/black-rose-gift-box-with-lid-02.webp"
+      ],
+      "shortDescription": "A low black rose box with a dark bow and matching lid.",
+      "description": "A low black rose box with a dark bow and matching lid. The open view reveals the intense red flower bed while the closed form keeps the black-on-black ribbon detail visible.",
+      "contents": [
+        {
+          "label": "Black presentation box",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-091": {
+      "name": "Graduation Award Presentation Box",
+      "sourceDescription": "A graduation-themed gift designed to celebrate the milestone with a memorable presentation. A thoughtful choice for congratulating a graduate and marking the achievement.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-award-presentation-box-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-award-presentation-box-02.webp",
+        "Gifts & Occasions/Boxes Gifts/Graduation/graduation-award-presentation-box-03.webp"
+      ],
+      "shortDescription": "A compact black graduation award box with a gold-coloured emblem.",
+      "description": "A compact black graduation award box with a gold-coloured emblem. The emblem and academic styling stand out on the closed dark presentation, with a matching dark ribbon.",
+      "contents": [
+        {
+          "label": "Graduation award presentation box",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "graduation"
+      ],
+      "recipientTags": [
+        "Graduate"
+      ]
+    },
+    "B6-BOX-092": {
+      "name": "Christmas Snowman Gift Basket",
+      "sourceDescription": "A festive gift setup created for Christmas and seasonal celebrations. Designed to feel ready to present, it works well for family, friends, colleagues, or holiday exchanges.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Christmas/christmas-snowman-gift-basket-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Christmas/christmas-snowman-gift-basket-02.webp"
+      ],
+      "shortDescription": "A festive woven gift basket with a snowman figure.",
+      "description": "A festive woven gift basket with a snowman figure. The snowman sits above wrapped treats and red-and-green Christmas accents in the open basket.",
+      "contents": [
+        {
+          "label": "Woven gift basket",
+          "quantity": null
+        },
+        {
+          "label": "Snowman decoration",
+          "quantity": null
+        },
+        {
+          "label": "Packaged treats",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "christmas"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-093": {
+      "name": "Christmas Teddy Rose Hatbox",
+      "sourceDescription": "A festive gift setup created for Christmas and seasonal celebrations. Designed to feel ready to present, it works well for family, friends, colleagues, or holiday exchanges.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Christmas/christmas-teddy-rose-hatbox-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Christmas/christmas-teddy-rose-hatbox-02.webp"
+      ],
+      "shortDescription": "A dark Christmas hatbox with a teddy above red roses.",
+      "description": "A dark Christmas hatbox with a teddy above red roses. The plush and deep red flowers are framed by festive surroundings and a dark round container.",
+      "contents": [
+        {
+          "label": "Black hatbox",
+          "quantity": null
+        },
+        {
+          "label": "Teddy",
+          "quantity": null
+        },
+        {
+          "label": "Red roses",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "christmas"
+      ],
+      "recipientTags": [
+        "Friend"
+      ]
+    },
+    "B6-BOX-094": {
+      "name": "I Love You With All My Senses Wooden Gift",
+      "sourceDescription": "A keepsake-style gift designed around photos, memories, and personal details. A thoughtful choice for birthdays, anniversaries, friendships, or meaningful milestones.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/i-love-you-with-all-my-senses-wooden-gift-01.webp",
+        "Gifts & Occasions/Boxes Gifts/Photo & Memory/i-love-you-with-all-my-senses-wooden-gift-02.webp"
+      ],
+      "shortDescription": "A wooden-style keepsake with a set of senses-themed panels.",
+      "description": "A wooden-style keepsake with a set of senses-themed panels. The dark lettering on the open presentation makes the love-message theme visible; exact small accessories are difficult to establish.",
+      "contents": [
+        {
+          "label": "Keepsake presentation",
+          "quantity": null
+        },
+        {
+          "label": "Senses-themed details",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "love-anniversary"
+      ],
+      "recipientTags": [
+        "Partner"
+      ]
+    },
+    "B6-BOX-095": {
+      "name": "Baby Footprint Keepsake Gift Box",
+      "sourceDescription": "A baby-focused gift arrangement created for welcoming a new arrival. Suitable for baby showers, hospital visits, or sending congratulations to the new family.",
+      "gallery": [
+        "Gifts & Occasions/Boxes Gifts/Baby Gifts/baby-footprint-keepsake-gift-box-01.webp"
+      ],
+      "shortDescription": "A white baby keepsake box with footprint artwork and a red bow.",
+      "description": "A white baby keepsake box with footprint artwork and a red bow. The red ribbon frames the pale lid and footprint motif. The closed presentation gives the gift its keepsake theme.",
+      "contents": [
+        {
+          "label": "Baby keepsake box",
+          "quantity": null
+        },
+        {
+          "label": "Footprint decoration",
+          "quantity": null
+        }
+      ],
+      "occasionSlugs": [
+        "new-baby"
+      ],
+      "recipientTags": [
+        "New parent"
+      ]
+    }
+  },
+  "other": {
+    "B1-BSH-001": {
+      "name": "Personalized Welcome Baby Gift Box",
+      "sourceCategory": "Baby shower",
+      "occasionSlugs": [
+        "new-baby"
+      ],
+      "recipientTags": [
+        "New parent"
+      ]
+    },
+    "B1-BSH-002": {
+      "name": "Football Gender Reveal Kit",
+      "sourceCategory": "Baby shower",
+      "occasionSlugs": [
+        "new-baby"
+      ],
+      "recipientTags": [
+        "New parent"
+      ]
+    },
+    "B1-OFC-008": {
+      "name": "Parker Brushed Metal Pen Gift Set",
+      "sourceCategory": "Office",
+      "occasionSlugs": [
+        "corporate"
+      ],
+      "recipientTags": [
+        "Colleague"
+      ]
+    },
+    "B1-OFC-009": {
+      "name": "Parker Black Pen Gift Set",
+      "sourceCategory": "Office",
+      "occasionSlugs": [
+        "corporate"
+      ],
+      "recipientTags": [
+        "Colleague"
+      ]
+    }
+  }
+}

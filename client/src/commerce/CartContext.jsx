@@ -97,6 +97,7 @@ export function CartProvider({ children }) {
     // Prepared for future approved builder integration; public builder controls
     // do not invoke this method while fulfillment and media are unapproved.
     addGiftBox: (item, source) => update(() => commercePost('/cart/items', { ...item, kind: 'gift_box_v2' }), 'Added to your cart.', source),
+    setAddOns: (id, addOns, expectedToken) => update(() => commercePatch('/cart/items/' + id + '/add-ons', { addOns, expectedToken }), 'Gift extras updated.'),
     setQuantity: (id, quantity) => update(() => commercePatch(`/cart/items/${id}`, { quantity }), 'Cart updated.'),
     remove: (id) => update(() => commerceDelete(`/cart/items/${id}`), 'Item removed.'),
     clear: () => update(() => commerceDelete('/cart'), 'Cart cleared.'),

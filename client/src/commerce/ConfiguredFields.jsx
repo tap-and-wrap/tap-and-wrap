@@ -16,8 +16,8 @@ export function validateConfiguredFields(fields, values, { skipFiles = false } =
       if (files.length < minimum || files.length > maximum) errors[field.key] = `Choose ${minimum === maximum ? `exactly ${minimum}` : `${minimum}–${maximum}`} file${maximum === 1 ? '' : 's'}.`;
       else if (files.some((file) => !(field.acceptedMimeTypes || defaultTypes).includes(file.type) || file.size > (field.maxBytes || 8 * 1024 * 1024))) errors[field.key] = 'A file has an unsupported format or exceeds the size limit.';
     } else {
-      const text = typeof value === 'string' ? value.trim() : '';
-      if (field.required && !text) errors[field.key] = 'This field is required.';
+      const text = typeof value === 'string' ? (field.type === 'select' ? value.trim() : value) : '';
+      if (field.required && !text.trim()) errors[field.key] = 'This field is required.';
       else if (Array.from(text).length > (field.maxLength ?? field.maxChars ?? 2000)) errors[field.key] = 'This text exceeds the character limit.';
       else if (field.type === 'select' && text && !(field.choices || []).includes(text)) errors[field.key] = 'Choose one of the available options.';
       else if (field.allowedTextLines && (text.split(/\r?\n/u).length > field.allowedTextLines || text.split(/\r?\n/u).some((line) => Array.from(line).length > field.maxCharsPerLine))) errors[field.key] = 'Check the allowed lines and characters per line.';
@@ -68,7 +68,7 @@ export default function ConfiguredFields({ fields = [], values, onChange, errors
     // Leave enough native capacity for valid emoji, then enforce the actual limit above.
     const props = { id, name: field.key, value, disabled, required: field.required, ...fieldErrorProps(id, errors[field.key], (field.maxLength || field.maxChars) ? `${id}-help` : ''), onChange: (event) => change(event.target.value), maxLength: 2 * (field.maxLength ?? field.maxChars ?? 2000) };
     return <div key={field.key} className="commerce-field"><label htmlFor={id}>{field.label}{field.required ? ' *' : ''}</label>
-      {field.type === 'select' ? <Select {...props}><option value="">Select an option</option>{(field.options || (field.choices || []).map((key) => ({ key, label: key }))).map((choice) => <option key={choice.key} value={choice.key}>{choice.label}</option>)}</Select> : ['textarea', 'long_text'].includes(field.type) ? <textarea {...props} rows={3} /> : <input {...props} type="text" />}
+      {field.type === 'select' ? <Select {...props}><option value="">Select an option</option>{(field.options || (field.choices || []).map((key) => ({ key, label: key }))).map((choice) => <option key={choice.key} value={choice.key}>{choice.label}</option>)}</Select> : ['textarea', 'long_text'].includes(field.type) ? <textarea {...props} dir="auto" rows={3} /> : <input {...props} dir="auto" type="text" />}
       {(field.maxLength || field.maxChars) && <small id={`${id}-help`}>{Array.from(value).length}/{field.maxLength || field.maxChars} characters</small>}
       <FieldError id={id}>{errors[field.key]}</FieldError>
     </div>;

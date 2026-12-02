@@ -1,6 +1,7 @@
 import { presentTrackingOrder } from './tracking-presentation.js';
 import { CheckoutIntent } from '../models/CheckoutIntent.js';
 import { prepareCheckoutPayment, presentCheckoutPayment, submitCheckoutPaymentProof, cancelCheckoutPayment } from './checkout-payment.js';
+import { deliveryInput } from './delivery.js';
 import { checkoutCustomer as customer } from './checkout-customer.js';
 import { Product } from '../models/Product.js';
 import { legacyPhotoFields, optionalPhotoFields } from '../../../shared/product-personalization.mjs';
@@ -29,8 +30,9 @@ import { Order } from '../models/Order.js';
 import { OrderSettlement } from '../models/OrderSettlement.js';
 import { fingerprint } from './pricing.js';
 import { commerceOwner, guestOwner, rotateGuestCookie } from './ownership.js';
-import { readCart, cartResponse, addCartItem, updateCartQuantity, removeCartItem, clearCart, mergeGuestCart } from './cart.js';
-import { checkoutQuote, prepareCheckout, placeOrder, normalizePhone, presentOrder, getOwnedOrder, changeOrderState, orderFiles, findOwnedCheckoutSubmission } from './orders.js';
+import { addOnSelections } from './signature-add-ons.js';
+import { readCart, cartResponse, addCartItem, updateCartQuantity, updateCartAddOns, removeCartItem, clearCart, mergeGuestCart } from './cart.js';
+import { checkoutQuote, prepareCheckout, placeOrder, normalizePhone, presentOrder, getOwnedOrder, changeOrderState, confirmOrderDelivery, orderFiles, findOwnedCheckoutSubmission } from './orders.js';
 import { GOVERNORATES, shippingForGovernorate } from './promotions.js';
 import ShippingConfig from '../models/ShippingConfig.js';
 
@@ -54,15 +56,15 @@ const discountCode = z.string().trim().max(40).optional();
 
 // Initial merchandise/services contain no delivery charge. The final order's
 // customer schema still requires a valid Egyptian destination.
-const checkoutSchema = z.object({ checkoutKey: uuid, paymentMethod, governorate: customer.shape.governorate.optional(), discountCode, quoteSequence: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional() }).strict();
-const orderSchema = z.object({ checkoutKey: uuid, customer, paymentMethod, discountCode, paymentProofId: id.optional() }).strict();
+const checkoutSchema = z.object({ checkoutKey: uuid, paymentMethod, governorate: customer.shape.governorate.optional(), discountCode, delivery: deliveryInput.optional(), quoteSequence: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional() }).strict();
+const orderSchema = z.object({ checkoutKey: uuid, customer, paymentMethod, discountCode, delivery: deliveryInput.optional(), paymentProofId: id.optional() }).strict();
 const states = z.object({ revision: z.number().int().nonnegative(), fulfillmentState: z.enum(['received', 'confirmed', 'preparing', 'out_for_delivery', 'delivered', 'delivery_failed', 'returned', 'cancelled']).optional(),
   paymentState: z.enum(['unpaid', 'awaiting_transfer', 'awaiting_verification', 'partially_paid', 'paid', 'rejected', 'refunded']).optional(), reason: z.string().trim().max(500).optional(), internalNote: z.string().trim().max(500).optional(), publicReason: z.string().trim().max(500).optional() }).strict();
 const pageSchema = z.object({ page: z.coerce.number().int().min(1).max(200).default(1), limit: z.coerce.number().int().positive().transform(value => Math.min(value, 20)).default(20),
   q: z.string().trim().max(100).optional(), fulfillmentState: states.shape.fulfillmentState, paymentState: states.shape.paymentState,
   action: z.enum(['awaiting_transfer', 'proof_review', 'shipping_pending', 'follow_up_overdue', 'cancellation_requested', 'refund_review']).optional(),
   sort: z.enum(['newest', 'oldest']).default('newest') }).strict();
-const adminPageSchema = pageSchema.extend({ view: z.enum(['all', 'requires_action', 'unpaid', 'verification', 'preparing', 'completed', 'cancelled']).optional(), type: z.enum(['product', 'gift_box', 'engraving', 'mixed']).optional() });
+const adminPageSchema = pageSchema.extend({ deliveryFrom: z.iso.date().optional(), deliveryTo: z.iso.date().optional(), view: z.enum(['all', 'requires_action', 'unpaid', 'verification', 'preparing', 'completed', 'cancelled']).optional(), type: z.enum(['product', 'gift_box', 'engraving', 'mixed']).optional() });
 const shoppingLimit = rateLimit({ windowMs: 60000, limit: 90, standardHeaders: 'draft-8', legacyHeaders: false });
 const checkoutLimit = rateLimit({ windowMs: 15 * 60000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
 const trackingLimit = rateLimit({ windowMs: 15 * 60000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false });
@@ -81,7 +83,7 @@ export function requireCommerceDatabase(req, res, next) {
 async function listOrders(filter, query, admin) {
   const direction = query.sort === 'oldest' ? 1 : -1;
   const [orders, total] = await Promise.all([
-    Order.find(filter).select(`_id orderNumber customer.name customer.governorate totals accountingVersion charges financialSummary followUpDueAt cancellationRequestedAt paymentMethod paymentState fulfillmentState createdAt updatedAt revision${admin ? ' lines.kind engraving.items.stage engraving.items.inCustody engraving.collectionAuthorized initialContactAt serviceRequestId responseState proofReviewRequired' : ''}`).sort({ createdAt: direction, _id: direction }).skip((query.page - 1) * query.limit).limit(query.limit).lean().maxTimeMS(3000),
+    Order.find(filter).select(`_id orderNumber delivery deliveryConfirmedAt customer.name customer.governorate totals accountingVersion charges financialSummary followUpDueAt cancellationRequestedAt paymentMethod paymentState fulfillmentState createdAt updatedAt revision${admin ? ' lines.kind engraving.items.stage engraving.items.inCustody engraving.collectionAuthorized initialContactAt serviceRequestId responseState proofReviewRequired' : ''}`).sort({ createdAt: direction, _id: direction }).skip((query.page - 1) * query.limit).limit(query.limit).lean().maxTimeMS(3000),
     Order.countDocuments(filter).maxTimeMS(3000),
   ]);
   return { orders: orders.map(order => presentOrderSummary(order, { admin })), pagination: { page: query.page, limit: query.limit, total, pages: Math.ceil(total / query.limit) } };
@@ -89,6 +91,11 @@ async function listOrders(filter, query, admin) {
 function orderFilter(query) {
   const filter = {};
   if (query.q) { if (!/^[1-9][0-9]{5}$/.test(query.q)) throw commerceError(400, 'ORDER_SEARCH_INVALID', 'Search by the exact six-digit order number.'); filter.orderNumber = query.q; }
+  if (query.deliveryFrom || query.deliveryTo) {
+    if (query.deliveryFrom && query.deliveryTo && query.deliveryFrom > query.deliveryTo)
+      throw commerceError(400, 'DELIVERY_DATE_RANGE_INVALID', 'Enter an end date on or after the start date.');
+    filter['delivery.date'] = { ...(query.deliveryFrom ? { $gte: query.deliveryFrom } : {}), ...(query.deliveryTo ? { $lte: query.deliveryTo } : {}) };
+  }
   if (query.fulfillmentState) filter.fulfillmentState = query.fulfillmentState;
   if (query.paymentState) filter.paymentState = query.paymentState;
   if (query.action === 'awaiting_transfer') filter.paymentState = 'awaiting_transfer';
@@ -145,6 +152,10 @@ commerceRoutes.post('/cart/items', async (req, res) => res.status(201).json({ ok
     return [event, customized].filter(Boolean);
   },
 }) }));
+commerceRoutes.patch('/cart/items/:id/add-ons', async (req, res) => {
+  const { addOns, expectedToken } = z.object({ addOns: addOnSelections, expectedToken: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(req.body);
+  res.json({ ok: true, data: await updateCartAddOns(req.commerceOwner, uuid.parse(req.params.id), addOns, expectedToken) });
+});
 commerceRoutes.patch('/cart/items/:id', async (req, res) => res.json({ ok: true, data: await updateCartQuantity(req.commerceOwner, uuid.parse(req.params.id), z.object({ quantity: cartQuantity }).strict().parse(req.body).quantity) }));
 commerceRoutes.delete('/cart/items/:id', async (req, res) => res.json({ ok: true, data: await removeCartItem(req.commerceOwner, uuid.parse(req.params.id)) }));
 commerceRoutes.delete('/cart', async (req, res) => res.json({ ok: true, data: await clearCart(req.commerceOwner) }));
@@ -158,6 +169,7 @@ commerceRoutes.get('/checkout/config', async (req, res) => {
   const approved = shipping?.approved === true && [shipping.cairoGizaPiastres, shipping.otherGovernoratesPiastres]
     .every(amount => Number.isSafeInteger(amount) && amount >= 0 && amount <= 100000000);
   res.json({ ok: true, data: { enabled: env.checkoutEnabled === true, governorates: GOVERNORATES,
+    destinationRequired: Boolean(approved || shipping?.deliveryRules),
     shippingStatus: approved ? 'included_in_checkout' : 'pending_confirmation',
     shippingPiastres: null, instaPayNumber: approvedInstaPayDestination } });
 });
@@ -177,7 +189,7 @@ commerceRoutes.post('/checkout/quote', checkoutLimit, async (req, res) => {
 });
 commerceRoutes.get('/checkout/payments/:checkoutKey', submissionStatusLimit, async (req, res) => {
   const intent = await CheckoutIntent.findOne({ owner: req.commerceOwner, checkoutKey: uuid.parse(req.params.checkoutKey) }).lean();
-  res.json({ ok: true, data: { payment: intent?.payment ? presentCheckoutPayment(intent) : null, state: intent?.state || null, paymentMethod: intent?.paymentMethod || null, paymentRecoverable: intent?.payment?.state === 'prepared', canCancel: Boolean(intent?.state === 'open' && ['prepared','cancelled_no_transfer'].includes(intent.payment?.state) && !intent.payment?.proofId), orderId: intent?.orderId ? String(intent.orderId) : null, quoteSequence: intent?.quoteSequence || 0 } });
+  res.json({ ok: true, data: { payment: intent?.payment ? presentCheckoutPayment(intent) : null, state: intent?.state || null, paymentMethod: intent?.paymentMethod || null, delivery: intent?.delivery || null, paymentRecoverable: intent?.payment?.state === 'prepared', canCancel: Boolean(intent?.state === 'open' && ['prepared','cancelled_no_transfer'].includes(intent.payment?.state) && !intent.payment?.proofId), orderId: intent?.orderId ? String(intent.orderId) : null, quoteSequence: intent?.quoteSequence || 0 } });
 });
 commerceRoutes.post('/checkout/payments', checkoutLimit, async (req, res) => {
   const input = checkoutSchema.parse(req.body);
@@ -217,7 +229,7 @@ commerceRoutes.post('/orders', checkoutLimit, async (req, res) => {
 commerceRoutes.post('/orders/track', trackingLimit, async (req, res) => {
   const input = z.object({ orderNumber: z.string().regex(/^[1-9][0-9]{5}$/), phone: z.string().min(10).max(25) }).strict().parse(req.body);
   const phone = normalizePhone(input.phone);
-  const order = await Order.findOne({ orderNumber: input.orderNumber, 'customer.phone': phone }).select('orderNumber fulfillmentState paymentState charges accountingVersion createdAt updatedAt lines.name lines.kind lines.quantity totals.totalPiastres').lean().maxTimeMS(3000);
+  const order = await Order.findOne({ orderNumber: input.orderNumber, 'customer.phone': phone }).select('orderNumber delivery deliveryConfirmedAt fulfillmentState paymentState charges accountingVersion createdAt updatedAt lines.name lines.kind lines.quantity totals.totalPiastres').lean().maxTimeMS(3000);
   if (!order) throw commerceError(404, 'TRACKING_NOT_FOUND', 'No matching order was found. Check both details.');
   res.json({ ok: true, data: { order: presentTrackingOrder(order) } });
 });
@@ -236,7 +248,7 @@ commerceRoutes.get('/product-photos/cart/:lineId', async (req, res) => {
   if (!line.photoSelection && !optionalPhotoFields(product?.personalization).length && !legacyPhotoFields(product?.personalization).length) throw commerceError(404, 'CART_ITEM_NOT_FOUND', 'This product has no personal photo choices.');
   const modern = optionalPhotoFields(product?.personalization).length > 0;
   const photoSelection = line.photoSelection || { contractVersion: modern ? 'product-photos-v2' : 'product-photos-v1', mode: 'as_is', configurationVersion: modern ? product.personalization.customerPhotosVersion : product.personalization.photoSpacesVersion };
-  res.json({ ok: true, data: { line: { ...line, photoSelection }, editFingerprint: photoEditFingerprint(line) } });
+  res.json({ ok: true, data: { line: { ...line, photoSelection }, addOns: line.addOns || [], editFingerprint: photoEditFingerprint(line) } });
 });
 commerceRoutes.use(engravingRoutes);
 commerceRoutes.use(productEngravingRoutes);
@@ -305,6 +317,10 @@ function adminInventoryClaims(order) {
   });
 }
 adminCommerceRoutes.get('/orders/:id', async (req, res) => { const order = await getOwnedOrder(id.parse(req.params.id), null, { admin: true }); const accounting = await orderAccounting(order, { admin: true }); res.json({ ok: true, data: { order: { ...presentOrder(order, { admin: true }), accounting, quotation: whatsappQuotation(order, accounting), inventoryClaims: adminInventoryClaims(order), files: await orderFiles(order) } } }); });
+adminCommerceRoutes.patch('/orders/:id/delivery', async (req, res) => {
+  const input = z.object({ revision: z.number().int().nonnegative(), date: z.iso.date() }).strict().parse(req.body);
+  res.json({ ok: true, data: { order: await confirmOrderDelivery(id.parse(req.params.id), input, req.user) } });
+});
 adminCommerceRoutes.patch('/orders/:id/state', async (req, res) => res.json({ ok: true, data: { order: await changeOrderState(id.parse(req.params.id), null, states.parse(req.body), req.user) } }));
 adminCommerceRoutes.get('/orders/:id/proof', async (req, res) => {
   const order = await getOwnedOrder(id.parse(req.params.id), null, { admin: true });

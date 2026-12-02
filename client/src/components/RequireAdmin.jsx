@@ -22,8 +22,8 @@ export default function RequireAdmin({ children }) {
   const returnTo = encodeURIComponent(`${location.pathname}${location.search}`);
 
   if (session.phase === 'checking' || session.phase === 'transition' || (user?.role === 'admin' && (authorization.isPending || authorization.isFetching))) {
-    return <main className="v11-admin-auth-loading" role="status" aria-busy="true" aria-live="polite">
-      <div className="v11-admin-auth-card"><span className="v11-admin-auth-mark" aria-hidden="true">T&amp;W</span>
+    return <main className="v11-admin-auth-loading" aria-busy="true">
+      <div className="v11-admin-auth-card" role="status" aria-live="polite"><span className="v11-admin-auth-mark" aria-hidden="true">T&amp;W</span>
         <div className="v11-auth-skeleton v11-auth-skeleton--title" aria-hidden="true"/>
         <h1>Opening your dashboard</h1><p>Verifying your administrator session securely.</p>
         <div className="v11-auth-skeleton v11-auth-skeleton--line" aria-hidden="true"/>

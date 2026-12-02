@@ -87,6 +87,20 @@ export async function mockCommerce(page, options = {}) {
       item.lineTotalPiastres = item.quantity * item.unitPricePiastres; recalculate();
       return success(route, { cart: state.cart });
     }
+    if (path === '/public/products/' + product.slug && options.product?.signatureAddOns) return success(route, { product });
+    if (/^\/commerce\/cart\/items\/[^/]+\/add-ons$/.test(path) && method === 'PATCH') {
+      const item = state.cart.items.find(row => row.id === path.split('/').at(-2));
+      if (!item || item.addOnEditToken !== payload.expectedToken) return conflict(route);
+      item.addOns = payload.addOns;
+      item.addOnItems = payload.addOns.map(row => {
+        const source = product.signatureAddOns.items.find(source => source.id === row.id);
+        return { ...row, name: source.name, quantityPerBox: row.quantity, quantity: row.quantity * item.quantity, unitPricePiastres: source.pricePiastres };
+      });
+      item.unitPricePiastres = product.pricePiastres + item.addOnItems.reduce((total, extra) => total + extra.quantityPerBox * extra.unitPricePiastres, 0);
+      item.lineTotalPiastres = item.unitPricePiastres * item.quantity;
+      recalculate();
+      return success(route, { cart: state.cart });
+    }
     if (/^\/commerce\/cart\/items\//.test(path)) {
       const id = path.split('/').at(-1);
       if (method === 'DELETE') state.cart.items = state.cart.items.filter((item) => item.id !== id);
@@ -129,12 +143,12 @@ export async function mockCommerce(page, options = {}) {
       const subtotalPiastres = state.cart.subtotalPiastres; const discountPiastres = payload.discountCode === 'ISOLATED' ? 2500 : 0;
       const shippingPiastres = state.shipping.approved && payload.governorate ? (['cairo','giza'].includes(payload.governorate) ? state.shipping.cairoGizaPiastres : state.shipping.otherGovernoratesPiastres) : null;
       state.quotedTotals={subtotalPiastres,discountPiastres,shippingPiastres,totalPiastres:subtotalPiastres-discountPiastres+(shippingPiastres??0)};
-      return success(route, { fingerprint: `fixture-${subtotalPiastres}-${discountPiastres}-${payload.governorate||'unset'}-${shippingPiastres}`, totals:state.quotedTotals, payment:payload.paymentMethod==='instapay'?payments.get(payload.checkoutKey):null });
+      return success(route, { fingerprint: `fixture-${subtotalPiastres}-${discountPiastres}-${payload.governorate||'unset'}-${shippingPiastres}`, totals:state.quotedTotals, payment:payload.paymentMethod==='instapay'?payments.get(payload.checkoutKey):null, ...(options.deliveryChoices ? { delivery: { choices: payload.governorate ? options.deliveryChoices : [], selection: payload.delivery || null } } : {}) });
     }
     if (path === '/commerce/orders' && method === 'POST') {
       if (options.rejectOrder) return failure(route, 'Order submission could not be completed. Your cart remains saved.', 503);
       const found = orders.find((order) => order.checkoutKey === payload.checkoutKey);
-      if (!found) { state.order = { ...state.order, ...(state.quotedTotals?{totals:state.quotedTotals,shipping:{id:'shipping',state:'pending',amountPiastres:null}}:{}), customer: payload.customer, paymentMethod: payload.paymentMethod, paymentState: payload.paymentMethod === 'instapay' ? 'awaiting_verification' : 'unpaid', checkoutKey: payload.checkoutKey }; orders.push(state.order); state.cart = blankCart(); }
+      if (!found) { state.order = { ...state.order, ...(state.quotedTotals?{totals:state.quotedTotals,shipping:{id:'shipping',state:'pending',amountPiastres:null}}:{}), customer: payload.customer, ...(payload.delivery ? { delivery: { ...payload.delivery, state: 'requested' } } : {}), paymentMethod: payload.paymentMethod, paymentState: payload.paymentMethod === 'instapay' ? 'awaiting_verification' : 'unpaid', checkoutKey: payload.checkoutKey }; orders.push(state.order); state.cart = blankCart(); }
       if (options.loseFirstOrderResponse && !found) return route.abort('failed');
       return success(route, { order: found || state.order });
     }
@@ -145,13 +159,18 @@ export async function mockCommerce(page, options = {}) {
     if (/^\/commerce\/orders\/[^/]+$/.test(path)) return options.denyOrder ? failure(route, 'Order not found.', 404) : success(route, { order: state.order });
     if (/^\/admin\/commerce\//.test(path) && state.user?.role !== 'admin') return failure(route, 'Administrator access required.', 403);
     if (/^\/admin\/commerce\/orders\/[^/]+\/proof$/.test(path) || /^\/admin\/commerce\/orders\/[^/]+\/files\//.test(path)) return route.fulfill({ status: 200, contentType: 'image/png', body: png, headers: { ...headers, 'cache-control': 'private, no-store' } });
+    if (/^\/admin\/commerce\/orders\/[^/]+\/delivery$/.test(path) && method === 'PATCH') {
+      expect(payload).toEqual({ revision: state.order.revision, date: state.order.delivery.date });
+      state.order.delivery.state = 'confirmed';
+      state.order.revision++;
+      return success(route, { order: state.order });
+    }
     if (/^\/admin\/commerce\/orders\/[^/]+\/state$/.test(path)) { expect(payload.revision).toBe(state.order.revision); if (payload.paymentState) state.order.paymentState = payload.paymentState; if (payload.fulfillmentState) state.order.fulfillmentState = payload.fulfillmentState; state.order.revision += 1; return success(route, { order: state.order }); }
     if (/^\/admin\/commerce\/orders\/[^/]+$/.test(path)) return success(route, { order: state.order });
     if (path === '/admin/commerce/orders') return success(route, { orders: [state.order], pagination: pagination(1) });
     if (path === '/admin/commerce/shipping') {
       if (method === 'PATCH') {
-        expect(Object.keys(payload).sort()).toEqual(['approved', 'cairoGizaPiastres', 'confirmActivate', 'expectedRevision', 'otherGovernoratesPiastres']);
-        if (payload.approved && payload.confirmActivate !== true) return failure(route, 'Activation requires merchant confirmation.');
+        expect(Object.keys(payload).sort()).toEqual(['approved', 'cairoGizaPiastres', 'deliveryRules', 'expectedRevision', 'otherGovernoratesPiastres']);
         if (payload.expectedRevision !== state.shipping.revision) return conflict(route);
         const { expectedRevision: _expected, ...patch } = payload;
         Object.assign(state.shipping, patch, { revision: state.shipping.revision + 1 });

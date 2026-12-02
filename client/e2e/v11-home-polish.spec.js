@@ -18,16 +18,9 @@ async function prepare(page) {
 for (const width of [320, 390, 440, 768, 1440]) {
   test(`premium category controls and home service cards fit ${width}px`, async ({page}) => {
     await page.setViewportSize({width,height:900});await prepare(page);await page.goto('/');
-    const nav=page.getByRole('navigation',{name:'Category carousel navigation'});
-    await expect(nav).toBeVisible();
-    await expect(nav.getByRole('button',{name:'Previous categories'})).toBeDisabled();
-    await expect(nav.getByRole('button',{name:'Next categories'})).toBeEnabled();
-    await expect(nav.locator('.home-slide-dot')).toHaveCount(5);
-    await expect(nav.locator('.home-slide-dot.is-active')).toHaveCount(1);
-    expect(await nav.evaluate(node=>getComputedStyle(node).borderRadius)).toBe('999px');
-    expect(await nav.locator('.home-slide-dot.is-active').evaluate(node=>parseFloat(getComputedStyle(node,'::after').width))).toBeGreaterThan(17);
-    for(const arrow of await nav.locator('.home-slide-arrow').all()) {
-      const box=await arrow.boundingBox();expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);
+    await expect(page.locator(width<701?'.occasion-carousel':'.occasion-grid')).toBeVisible();
+    if(width<701) for(const button of await page.locator('.occasion-controls button').all()) {
+      const r=await button.boundingBox();expect(r.width).toBeGreaterThanOrEqual(44);expect(r.height).toBeGreaterThanOrEqual(44);
     }
     const cards=page.locator('main.home-page .home-service-card');
     await expect(cards).toHaveCount(2);
@@ -50,19 +43,6 @@ for (const width of [320, 390, 440, 768, 1440]) {
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   });
 }
-
-test('category pill navigation follows actual rail scrolling and remains keyboard accessible',async({page})=>{
-  await page.setViewportSize({width:390,height:900});await prepare(page);await page.goto('/');
-  const rail=page.locator('.home-category-grid');
-  const nav=page.getByRole('navigation',{name:'Category carousel navigation'});
-  const next=nav.getByRole('button',{name:'Next categories'});
-  await next.focus();await page.keyboard.press('Enter');
-  await expect.poll(()=>rail.evaluate(node=>node.scrollLeft)).toBeGreaterThan(20);
-  await expect(nav.getByRole('button',{name:'Previous categories'})).toBeEnabled();
-  await rail.evaluate(node=>{node.scrollLeft=node.scrollWidth;});
-  await expect(next).toBeDisabled();
-  await expect(nav.locator('.home-slide-dot.is-active')).toHaveCount(1);
-});
 
 for (const service of [
   { title: 'Build Your Gift Box', href: '/customize/gift-box', index: 0 },

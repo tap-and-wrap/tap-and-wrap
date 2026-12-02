@@ -57,7 +57,7 @@ test('mobile keyboard dialog, quantity and variant state survive normal navigati
   const first = dialog.getByRole('button', { name: 'Close customize this' }), last = dialog.getByRole('button', { name: 'Save personalization' });
   await last.focus(); await page.keyboard.press('Tab'); await expect(first).toBeFocused(); await page.keyboard.press('Shift+Tab'); await expect(last).toBeFocused();
   await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0); await expect(purchase(page).getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
-  await page.getByRole('link', { name: 'Shop', exact: true }).first().click(); await page.goBack();
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Shop', exact: true }).click(); await page.goBack();
   await expect(purchase(page).getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Choose size / color' })).toHaveAttribute('data-selected-value', 'large'); await expect(page.getByLabel('Quantity', { exact: true })).toHaveValue('2');
   await page.reload(); await expect(purchase(page).getByRole('button', { name: 'Customize This', exact: true })).toBeVisible();
@@ -151,7 +151,7 @@ test('returning while Add to Cart is in flight observes the same pending operati
   });
   await page.goto(`/products/${product.slug}`); await purchase(page).getByRole('button', { name: 'Customize This', exact: true }).click(); await complete(page);
   await purchase(page).getByRole('button', { name: 'Add to Cart', exact: true }).click(); await expect.poll(() => started).toBe(true);
-  await page.getByRole('link', { name: 'Shop', exact: true }).first().click(); await page.goBack();
+  await page.getByRole('link', { name: 'Signature Boxes', exact: true }).first().click(); await page.goBack();
   await expect(purchase(page).getByRole('button', { name: 'Adding…', exact: true })).toBeDisabled(); release();
   await expect(purchase(page).getByRole('button', { name: 'Add to Cart', exact: true })).toBeEnabled();
   expect(fixture.state.cart.quantity).toBe(1); expect(fixture.calls.filter(call => call.path === '/commerce/cart/items' && call.method === 'POST')).toHaveLength(1);

@@ -6,6 +6,8 @@ import { beginDatabaseDrain } from './config/db.js';
 import { validateAuthTopology } from './config/deployment.js';
 import { createGracefulShutdown } from './config/shutdown.js';
 import { startInlineEmailDispatch } from './email/inline-dispatch.js';
+import { loadResponsiveMedia } from './catalog/responsive-media.js';
+import { mediaUrlForKey } from './catalog/public-presentation.js';
 
 try {
   validateAuthTopology(env);
@@ -15,6 +17,7 @@ try {
   server.requestTimeout = 30000;
   server.headersTimeout = 15000;
   const startup = connectDatabase({ signal: controller.signal });
+  void loadResponsiveMedia(mediaUrlForKey).catch(() => console.warn(JSON.stringify({ event: 'catalog_responsive_media_unavailable' })));
   let inlineEmail;
   let shuttingDown = false;
   void startup.then(() => {

@@ -115,7 +115,7 @@ test('removing an earlier category restriction preserves the next parent and cle
   expect(fixture.calls.filter(call => call.method === 'PATCH').at(-1).body).toMatchObject({ expectedRevision: 0, categoryIds: [secondChild._id] });
 });
 
-test('category edits refresh cached homepage category selections through the actual featured query family', async ({ page }) => {
+test('category edits refresh cached homepage departments, occasions and signature cards', async ({ page }) => {
   const product = { ...commerceProduct, category: { ...commerceProduct.category, featured: true, revision: 0 } };
   const fixture = await adminFixture(page, { product });
   await page.route(`**/api/v1/admin/categories/${product.category._id}`, async route => {
@@ -125,9 +125,20 @@ test('category edits refresh cached homepage category selections through the act
     Object.assign(fixture.product.category, payload, { revision: expectedRevision + 1 });
     return route.fulfill({ json: { ok: true, data: { category: fixture.product.category } }, headers: { 'access-control-allow-origin': 'http://127.0.0.1:5191', 'access-control-allow-credentials': 'true' } });
   });
+  let occasionReads=0;
+  await page.route('**/api/v1/public/occasions', route => {
+    occasionReads++;
+    return route.fulfill({ headers:{ 'access-control-allow-origin':'http://127.0.0.1:5191', 'access-control-allow-credentials':'true' }, json:{ ok:true, data:{ occasions:[{ slug:'birthday', name:'Birthday', active:true, productCount:1 }] } } });
+  });
+  const departments = page.getByRole('navigation', {name:'Gift departments'});
+  const signature = page.locator('.signature-grid');
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: product.category.name, exact: true })).toBeVisible();
-  const before = fixture.calls.filter(call => call.path === '/categories').length;
+  await expect(departments.getByRole('link', { name:product.category.name, exact:true })).toBeVisible();
+  await expect(signature.getByRole('link',{name:product.name,exact:true})).toBeVisible();
+  await expect(page.locator('.occasion-grid').getByRole('link',{name:'Birthday'})).toBeVisible();
+  const before = { departments: fixture.commerceCalls.filter(call => call.path==='/categories').length,
+    signatures: fixture.commerceCalls.filter(call => call.path==='/products' && call.query.collection==='signature').length, occasions:occasionReads };
+  const documentToken = await page.evaluate(() => { window.__categoryCacheTest = crypto.randomUUID(); return window.__categoryCacheTest; });
   await page.locator('header a[aria-label="Account"][href="/admin"]').click();
   await page.getByRole('navigation', { name: 'Administration', exact: true }).getByRole('link', { name: 'Categories', exact: true }).click();
   await page.locator('.admin-products-table').getByRole('button', { name: 'Edit', exact: true }).click();
@@ -135,8 +146,13 @@ test('category edits refresh cached homepage category selections through the act
   await page.getByRole('button', { name: 'Save category', exact: true }).click();
   await expect(page.getByRole('cell', { name: /Revised isolated featured category/ })).toBeVisible();
   await page.getByRole('link', { name: /^Home.*storefront$/, exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Revised isolated featured category', exact: true })).toBeVisible();
-  expect(fixture.calls.filter(call => call.path === '/categories').length).toBeGreaterThan(before);
+  await expect(departments.getByRole('link', { name:'Revised isolated featured category', exact:true })).toBeVisible();
+  await expect(signature.locator('.catalog-card-category')).toHaveText('Revised isolated featured category');
+  await expect(page.locator('.occasion-grid').getByRole('link',{name:'Birthday'})).toBeVisible();
+  expect(await page.evaluate(() => window.__categoryCacheTest)).toBe(documentToken);
+  expect(fixture.commerceCalls.filter(call => call.path==='/categories').length).toBeGreaterThan(before.departments);
+  expect(fixture.commerceCalls.filter(call => call.path==='/products' && call.query.collection==='signature').length).toBeGreaterThan(before.signatures);
+  expect(occasionReads).toBeGreaterThan(before.occasions);
 });
 
 test('order management exposes authorized contact details and excludes invalid COD/payment choices', async ({ page }) => {
@@ -245,7 +261,7 @@ test('saving a product refreshes an already-cached public detail and preserves s
   await expect(page.getByText('Changes saved.', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: /^Home.*storefront$/, exact: true }).click();
   // The real public navigation points to Shop; the fixture serves only this product.
-  await page.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'Shop', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'Signature Boxes', exact: true }).click();
   await page.getByRole('link', { name: 'Revised isolated public detail', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Revised isolated public detail', exact: true, level: 1 })).toBeVisible();
   await expect.poll(() => fixture.calls.filter(call => call.path === `/products/${product.slug}`).length).toBeGreaterThan(requestsBefore);

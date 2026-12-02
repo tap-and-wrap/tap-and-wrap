@@ -13,12 +13,12 @@ test.beforeEach(async ({ page }) => {
   await page.route('https://fonts.gstatic.com/**', (route) => route.abort());
 });
 
-test('three keyboard accordion groups preserve drafts and never request subcategory lists or slider bounds', async ({ page }) => {
+test('gifting keyboard accordion groups preserve drafts and never request subcategory lists or slider bounds', async ({ page }) => {
   const fixture = await mockCatalog(page);
   await page.goto('/shop');
   await expect(page.locator('.catalog-card')).toHaveCount(20);
   const filters = page.locator('.catalog-sidebar');
-  await expect(filters.locator('summary')).toHaveText(['Category', 'Availability', 'Price']);
+  await expect(filters.locator('summary')).toHaveText(['Category', 'Availability', 'Recipient', 'Contents', 'Price']);
   await expect(filters.locator('input[type=range]')).toHaveCount(0);
   await expect(filters.getByRole('combobox', { name: 'Subcategory', exact: true })).toHaveCount(0);
   await expect(filters.locator('details[open]')).toHaveCount(0);
@@ -92,7 +92,7 @@ test('Clear All is consistent in mobile and empty states and preserves search/so
   await expect(page.getByRole('heading', { name: 'No products found' })).toBeVisible();
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: 'Filters', exact: true });
-  await expect(drawer.locator('summary')).toHaveText(['Category', 'Availability', 'Price']);
+  await expect(drawer.locator('summary')).toHaveText(['Category', 'Availability', 'Recipient', 'Contents', 'Price']);
   await drawer.getByRole('button', { name: 'Clear All' }).click();
   await expect(page).toHaveURL('/shop?q=Fixture&sort=price_desc');
   await expect(priceMinimum(drawer)).toHaveValue('');
@@ -190,6 +190,7 @@ test('product-card links and buttons have visible boundaries, readable states an
   await page.goto('/shop');
   await expect(page.locator('.catalog-card')).toHaveCount(20);
   const actions = page.locator('.catalog-card-action');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const contrast = async (locator) => locator.evaluate((element) => {
     const style = getComputedStyle(element);
     const luminance = (color) => color.match(/[\d.]+/g).slice(0, 3).map(Number)
@@ -197,6 +198,7 @@ test('product-card links and buttons have visible boundaries, readable states an
       .reduce((total, value, index) => total + value * [.2126, .7152, .0722][index], 0);
     const ratio = (a, b) => (Math.max(luminance(a), luminance(b)) + .05) / (Math.min(luminance(a), luminance(b)) + .05);
     return {
+      label: element.textContent, foreground: style.color, background: style.backgroundColor, border: style.borderTopColor,
       text: ratio(style.color, style.backgroundColor),
       // Every card action sits on the same opaque white card body.
       boundary: ratio(style.borderTopColor, getComputedStyle(element.parentElement).backgroundColor === 'rgba(0, 0, 0, 0)' ? 'rgb(255, 255, 255)' : getComputedStyle(element.parentElement).backgroundColor),
@@ -225,14 +227,33 @@ test('product-card links and buttons have visible boundaries, readable states an
     for (const action of [actions.nth(0), actions.nth(1), actions.nth(2)]) {
       const computed = await contrast(action);
       expect(computed.text).toBeGreaterThanOrEqual(4.5);
-      expect(computed.boundary).toBeGreaterThanOrEqual(3);
+      expect(computed.boundary, JSON.stringify(computed)).toBeGreaterThanOrEqual(3);
       expect(computed.height).toBeGreaterThanOrEqual(44);
       expect(computed.opacity).toBe(1);
     }
     await actions.nth(1).hover();
     expect((await contrast(actions.nth(1))).text).toBeGreaterThanOrEqual(4.5);
     expect((await contrast(actions.nth(1))).boundary).toBeGreaterThanOrEqual(3);
+    await page.keyboard.press('Tab');
+    await actions.nth(1).focus();
+    await expect(actions.nth(1)).toHaveCSS('outline-style','solid');
   }
+  let releaseAdd;
+  await page.route('**/commerce/cart/items', async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await new Promise(resolve => { releaseAdd=resolve; });
+    return route.fulfill({status:409, json:{ok:false,error:{message:'Isolated test rejection'}}});
+  });
+  try {
+    await actions.first().click();
+    await expect.poll(()=>typeof releaseAdd).toBe('function');
+    await expect(actions.first()).toBeDisabled();
+    const disabled = await contrast(actions.first());
+    expect(disabled.text).toBeGreaterThanOrEqual(4.5);
+    expect(disabled.boundary).toBeGreaterThanOrEqual(3);
+    expect(disabled.height).toBeGreaterThanOrEqual(44);
+  } finally { releaseAdd?.(); }
+  await expect(actions.first()).toBeEnabled();
 });
 
 for (const width of [320, 375, 390, 440, 768, 1024, 1440, 1920]) {
@@ -246,12 +267,23 @@ for (const width of [320, 375, 390, 440, 768, 1024, 1440, 1920]) {
     if (width <= 768) {
       await page.getByRole('button', { name: 'Filters', exact: true }).click();
       const drawer = page.getByRole('dialog', { name: 'Filters', exact: true });
-      await expect(drawer.locator('summary')).toHaveCount(3);
+      await expect(drawer.locator('summary')).toHaveText(['Category', 'Availability', 'Recipient', 'Contents', 'Price']);
       await expect(drawer.getByRole('button', { name: 'Clear All' })).toBeVisible();
       await expect(drawer.getByRole('button', { name: 'View Results' })).toBeVisible();
       expect(await drawer.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      await drawer.getByText('Recipient', { exact: true }).focus();
+      await page.keyboard.press('Enter');
+      await drawer.getByRole('combobox', { name: 'Gift recipient', exact: true }).selectOption('Friend');
+      await drawer.getByRole('button', { name: 'View Results' }).click();
+      await expect(page).toHaveURL(/recipient=Friend/);
+      await expect(drawer).toHaveCount(0);
+      const opener = page.getByRole('button', { name: 'Filters', exact: true });
+      await opener.click();
+      await drawer.getByRole('button', { name: 'Clear All' }).click();
+      await expect(page).not.toHaveURL(/recipient=/);
+      if (!await drawer.isVisible()) await opener.click();
       await page.keyboard.press('Escape');
-      await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeFocused();
+      await expect(opener).toBeFocused();
     }
   });
 }

@@ -3,8 +3,10 @@ import { ChevronDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { egpToPiastres, piastresToInput } from '../utils/catalog.js';
 
+import { budgets } from '../../../shared/gifting.mjs';
+
 export default function CatalogFilters({
-  initialFilters, initialPriceErrors = {}, categories, categoriesLoading, categoriesError,
+  facets, facetsError, retryFacets, initialFilters, initialPriceErrors = {}, categories, categoriesLoading, categoriesError,
   retryCategories, selectedCategory, onApply, onClear, mobile = false, lockedCategory, lockedSubcategory,
 }) {
   const id = useId();
@@ -23,7 +25,7 @@ export default function CatalogFilters({
     setErrors((current) => ({ ...current, [key]: '', range: '' }));
   };
   const clear = () => {
-    setFilters({ category: fixedCategory?.slug || '', availability: '', minPrice: '', maxPrice: '' });
+    setFilters({ category: fixedCategory?.slug || '', availability: '', minPrice: '', maxPrice: '', occasion: '', recipient: '', content: '' });
     setPrices({ minPrice: '', maxPrice: '' });
     setErrors({});
     onClear?.();
@@ -63,7 +65,7 @@ export default function CatalogFilters({
                 {categories.map((category) => <option key={category._id} value={category.slug}>{category.name}</option>)}</>}
             </select>
             {lockedSubcategory && <p className="catalog-filter-context">Within {lockedCategory.name}</p>}
-            {fixedCategory && <Link className="catalog-text-button" to="/shop">Browse all categories</Link>}
+            {fixedCategory && <Link className="catalog-text-button" to="/shop?collection=all">Browse all categories</Link>}
             {categoriesLoading && <p className="catalog-filter-context" role="status">Loading categories…</p>}
             {categoriesError && !fixedCategory && <div className="catalog-inline-error" role="alert"><p>Categories could not be loaded.</p><button type="button" onClick={retryCategories}>Retry categories</button></div>}
           </div>
@@ -77,9 +79,14 @@ export default function CatalogFilters({
             </select>
           </div>
         </details>
+        {['recipient','content'].map(key => <details className="catalog-filter-group" key={key}><summary>{key === 'recipient' ? 'Recipient' : 'Contents'}<ChevronDown size={18}/></summary>
+          <div className="catalog-filter-group-body"><label>{key === 'recipient' ? 'Gift recipient' : 'Contains'}<select value={filters[key] || ''} onChange={e => change({[key]:e.target.value})}><option value="">Any</option>
+            {[...new Set([filters[key],...(facets?.[key === 'recipient' ? 'recipients' : 'contents'] || [])].filter(Boolean))].map(value => <option key={value}>{value}</option>)}</select></label>
+            {facetsError && <button type="button" onClick={() => retryFacets()}>Retry filter choices</button>}</div></details>)}
         <details className="catalog-filter-group" data-price-section>
           <summary>Price<ChevronDown size={18} aria-hidden="true" /></summary>
           <div className="catalog-filter-group-body">
+            <div className="budget-choices">{budgets.map(budget => <button type="button" key={budget.label} onClick={() => {setPrices({minPrice:piastresToInput(budget.minPrice),maxPrice:piastresToInput(budget.maxPrice)});setErrors({});}}>{budget.label}</button>)}</div>
             <p id={`${id}-price-hint`} className="catalog-filter-context">Enter an amount in EGP. Leave blank for no limit.</p>
             <div className="catalog-price-inputs">
               {['minPrice', 'maxPrice'].map((key) => <div className="catalog-price-field" key={key}><label htmlFor={`${id}-${key}`}>{key === 'minPrice' ? 'Minimum price (EGP)' : 'Maximum price (EGP)'}

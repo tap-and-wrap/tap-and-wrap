@@ -8,6 +8,8 @@ import {ProductAddress} from '../src/models/ProductAddress.js';
 import {startTestDatabase} from './helpers/database.js';
 import {readPublicSeoCatalog,waitForPublicSeoApi} from '../scripts/read-public-seo-catalog.js';
 import {prepareProductionSeo} from '../scripts/prepare-production-seo.js';
+import {mediaUrlForKey} from '../src/catalog/public-presentation.js';
+import {derivativeKey,loadResponsiveMedia,responsiveVersion,sha256} from '../src/catalog/responsive-media.js';
 let database,server,origin,products;
 before(async()=>{
  database=await startTestDatabase({models:[Category,Product,ProductAddress],transactions:true});process.env.CATALOG_MEDIA_BASE_URL='https://media.tapandwrap.net';
@@ -67,4 +69,23 @@ test('public readiness handles cold starts with bounded read-only retries and fa
  assert.equal(calls,7);assert.equal(delays,6);
  calls=0;await assert.rejects(waitForPublicSeoApi({fetchHealth:async()=>{calls++;return new Response('',{status:503});},sleep:async()=>{}}),/bounded/);assert.equal(calls,8);
  calls=0;await assert.rejects(waitForPublicSeoApi({fetchHealth:async()=>{calls++;return new Response('',{status:403});},sleep:async()=>{}}),/rejected/);assert.equal(calls,1);
+});
+
+test('the live address and export attest the same verified primary image and detect manifest changes',async()=>{
+ const key='fixtures/gift.webp';
+ const sourceDigest='a'.repeat(64);
+ const activate=async width=>{
+  const bytes=Buffer.from(JSON.stringify({version:responsiveVersion,origin:'https://media.tapandwrap.net/',verified:true,entries:{
+   [key]:{width:900,height:900,sourceDigest,variants:[{width,key:derivativeKey(key,sourceDigest,width),bytes:40,digest:'b'.repeat(64)}]},
+  }}));
+  await loadResponsiveMedia(mediaUrlForKey,{manifestDigest:sha256(bytes),fetcher:async()=>new Response(bytes)});
+ };
+ await activate(400);
+ const record=(await get('seo-publication?kind=products')).body.data.products[0];
+ assert.deepEqual(record.mainImageResponsive.sources.map(source=>source.width),[400,900]);
+ assert.equal(record.mainImageResponsive.sources.at(-1).url,record.mainImageUrl);
+ const resolve=async()=>(await get('product-addresses?slugs='+record.slug)).body.data.products[0].seoSignature;
+ assert.equal(await resolve(),record.routingAttestation);
+ await activate(800);
+ assert.notEqual(await resolve(),record.routingAttestation);
 });

@@ -50,7 +50,7 @@ for(const width of [390,1440]){
         await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
         await expect.poll(()=>video.evaluate(v=>v.paused)).toBe(false);
       }
-      if(round===0){await page.getByRole('link',{name:'Shop Gifts',exact:true}).click();await page.goBack();}
+      if(round===0){await page.getByRole('link',{name:'Shop Signature Boxes',exact:true}).click();await page.goBack();}
       if(round===1)await page.reload();
     }
     expect(errors).toEqual([]);

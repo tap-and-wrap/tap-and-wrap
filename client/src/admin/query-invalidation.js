@@ -15,7 +15,12 @@ const families = {
 };
 
 export function invalidateAdminDependencies(client, domain) {
-  const prefixes = families[domain] || [];
+  const prefixes = [...(families[domain] || [])];
+  if (['products','categories','occasions','content'].includes(domain)) {
+    prefixes.push(['private',sessionOwner(),'gift-admin'],['catalog','gift-facets']);
+  }
+  if (['products','categories','occasions'].includes(domain)) prefixes.push(['catalog','occasions']);
+  if (domain === 'occasions') prefixes.push(['catalog','products'],['admin','product'],['admin','products']);
   const requests = prefixes.map(queryKey => client.invalidateQueries({ queryKey }));
   const owner = sessionOwner();
   for (const family of ['owner-dashboard', 'owner-analytics', 'owner-orders', 'owner-action-orders', 'attention', 'admin-notifications']) {

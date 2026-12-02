@@ -1,5 +1,4 @@
 import { photoPurchase } from './product-photos.js';
-import { quoteProductEngraving, productEngravingSummary } from '../product-engraving/service.js';
 import { createHash } from 'node:crypto';
 import mongoose from 'mongoose';
 import { Product } from '../models/Product.js';
@@ -9,7 +8,9 @@ import { mediaUrlForKey, inventoryCanOrder, productCanOrder } from '../catalog/p
 import { quoteCustomization } from './customization.js';
 import { validateUploadReferences } from './uploads.js';
 import { commerceError, checkedMoney } from './errors.js';
-import { productPersonalizationFields } from '../../../shared/product-personalization.mjs';
+import { commercialCollection } from '../catalog/commercial-collection.js';
+import { cataloguePersonalizationFields } from '../catalog/personalization.js';
+import { quoteSignatureAddOns } from './signature-add-ons.js';
 
 export function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
@@ -53,12 +54,14 @@ export async function validateFields(definitions, input = {}, owner, { productId
       values[field.key] = ids; uploads.push(...ids);
     } else {
       if (value !== undefined && typeof value !== 'string') throw commerceError(400, 'INVALID_PERSONALIZATION', `${field.label} must be text.`);
-      const text = (value || '').trim();
-      if (field.required && !text) throw commerceError(400, 'REQUIRED_PERSONALIZATION', `${field.label} is required.`);
+      const text = field.type === 'select' ? (value || '').trim() : (value || '');
+      if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(text) || !text.isWellFormed())
+        throw commerceError(400, 'INVALID_PERSONALIZATION', field.label + ' contains unsupported characters.');
+      if (field.required && !text.trim()) throw commerceError(400, 'REQUIRED_PERSONALIZATION', `${field.label} is required.`);
       if (Array.from(text).length > (field.maxLength ?? field.maxChars ?? 5000) || (field.type === 'select' && text && !field.choices?.includes(text))) {
         throw commerceError(400, 'INVALID_PERSONALIZATION', `${field.label} contains an unsupported value.`);
       }
-      if (text) values[field.key] = text;
+      if (text.trim()) values[field.key] = text;
     }
   }
   if (new Set(uploads).size !== uploads.length || uploads.length > 10) throw commerceError(400, 'INVALID_PHOTOS', 'Use distinct images, with at most ten images per item.');
@@ -66,6 +69,7 @@ export async function validateFields(definitions, input = {}, owner, { productId
 }
 
 export async function quoteCartLine(line, owner, { session, context } = {}) {
+  if (line.productEngraving) throw commerceError(410, 'PRODUCT_ENGRAVING_RETIRED', 'Product engraving has been discontinued. Remove this item and add the gift again.');
   if (!Number.isSafeInteger(line.quantity) || line.quantity < 1 || line.quantity > 99) throw commerceError(400, 'INVALID_QUANTITY', 'Quantity must be between 1 and 99.');
   const product = await loadEligibleProduct(line.productId, { session, context });
   const variant = product.variants?.find(value => value.key === line.variantKey);
@@ -75,7 +79,7 @@ export async function quoteCartLine(line, owner, { session, context } = {}) {
   const basePrice = variant?.pricePiastres == null ? product.pricePiastres : variant.pricePiastres;
   if (!Number.isSafeInteger(basePrice) || basePrice <= 0) throw commerceError(409, 'PRICE_REQUIRED', 'Request the price of this selection before ordering.');
   const photos = photoPurchase(product, line);
-  const definitions = [...productPersonalizationFields(product.personalization), ...photos.fields];
+  const definitions = [...cataloguePersonalizationFields(product), ...photos.fields];
   const personalized = await validateFields(definitions, line.personalization || {}, owner, { productId: product._id, session, context });
   let adjustment = 0, customization = null, customValues = null, componentClaims = [], extraUploads = [];
   if (line.customization && product.personalization?.requiredBeforePurchase === true) throw commerceError(400, 'INVALID_CUSTOMIZATION', 'Product personalization uses the approved product price, without template adjustments.');
@@ -86,13 +90,12 @@ export async function quoteCartLine(line, owner, { session, context } = {}) {
     customValues = { ...line.customization, fields: fields.values };
     componentClaims = quote.inventoryClaims || []; extraUploads = fields.uploadIds;
   }
-  const engraving = line.productEngraving ? await quoteProductEngraving(product, line.productEngraving, owner, { session, variantKey: variant?.key || null, basePricePiastres: basePrice }) : null;
-  if (engraving && line.customization) throw commerceError(400, 'INVALID_CUSTOMIZATION', 'Choose one product customization method.');
-  if (engraving) adjustment += engraving.surchargePiastres;
-  const uploadIds = [...personalized.uploadIds, ...extraUploads, ...(engraving?.uploadIds || [])];
+  const uploadIds = [...personalized.uploadIds, ...extraUploads];
   if (new Set(uploadIds).size !== uploadIds.length || uploadIds.length > 10) throw commerceError(400, 'INVALID_PHOTOS', 'Use at most ten distinct photos or artwork images per item.');
-  const unitPricePiastres = checkedMoney(basePrice + adjustment);
-  const identityData = { productId: String(product._id), variantKey: variant?.key || null, personalization: personalized.values, customization: customValues, ...(photos.selection ? { photoSelection: photos.selection } : {}), ...(engraving ? { productEngraving: line.productEngraving } : {}) };
+  const addOns = await quoteSignatureAddOns(product, line.addOns, line.quantity, { session, context: context?.signatureAddOns });
+  const promotionalUnitPricePiastres = checkedMoney(basePrice + adjustment);
+  const unitPricePiastres = checkedMoney(promotionalUnitPricePiastres + addOns.unitAdjustment);
+  const identityData = { productId: String(product._id), variantKey: variant?.key || null, personalization: personalized.values, customization: customValues, ...(photos.selection ? { photoSelection: photos.selection } : {}), ...(addOns.selections.length ? { addOns: addOns.selections } : {}) };
   return {
     id: line.id, ...identityData, identity: fingerprint(identityData), name: product.name, slug: product.slug,
     sku: variant?.sku || product.sku || '', description: product.description || '',
@@ -100,18 +103,18 @@ export async function quoteCartLine(line, owner, { session, context } = {}) {
     variantLabel: variant?.attributes?.map(attribute => `${attribute.name}: ${attribute.value}`).join(', ') || null,
     quantity: line.quantity, stockQuantityLimit: stock.mode === 'tracked' ? stock.quantity : null,
     maxQuantity: stock.mode === 'tracked' ? Math.min(99, stock.quantity) : 99, mainImageUrl: mediaUrlForKey(product.mainImageKey), unitPricePiastres,
+    ...(commercialCollection(product) === 'signature' && product.addOnMode !== 'none' ? { addOnHost: true } : {}),
     requiresPersonalization: product.personalization?.requiredBeforePurchase === true,
     personalizationDefinitions: definitions.map(field => ({ key: field.key, label: field.label, type: field.type, ...(field.photoSlot ? { photoSlot: true, instructions: field.instructions } : {}) })),
     lineTotalPiastres: checkedMoney(unitPricePiastres * line.quantity), customizationSnapshot: customization, uploadIds,
-    inventoryClaims: [{ kind: 'product', id: String(product._id), variantKey: variant?.key || null, quantity: line.quantity, mode: stock.mode, expectedUpdatedAt: product.updatedAt },
+    ...(addOns.snapshots.length ? { addOnItems: addOns.snapshots, promotionalUnitPricePiastres, addOnFence: addOns.fence } : {}),
+    inventoryClaims: [...addOns.claims, { stockLimit: stock.quantity, kind: 'product', id: String(product._id), variantKey: variant?.key || null, quantity: line.quantity, mode: stock.mode, expectedUpdatedAt: product.updatedAt },
       ...componentClaims.map(claim => ({ ...claim, quantity: checkedMoney(claim.quantityPerUnit * line.quantity) }))],
-    ...(engraving ? { productEngravingSnapshot: { ...engraving, basePricePiastres: basePrice, snapshotVersion: engraving.specification.contractVersion === 'product-engraving-v2' ? 'product-engraving-order-v2' : 'product-engraving-order-v1' } } : {}),
     ...(photos.snapshot ? { photoPurchase: photos.snapshot } : {}),
     priceVersion: product.updatedAt?.toISOString(), valid: true,
   };
 }
 export function publicCartLine(quote) {
-  const { inventoryClaims, identity, priceVersion, customizationSnapshot, description, stockQuantityLimit, ...line } = quote;
-  if (quote.productEngravingSnapshot) { const { productEngravingSnapshot, productEngraving, uploadIds, ...safe } = line; void productEngraving; void uploadIds; return { ...safe, productEngraving: productEngravingSummary(productEngravingSnapshot), customization: customizationSnapshot || line.customization }; }
+  const { inventoryClaims, identity, priceVersion, customizationSnapshot, description, stockQuantityLimit, addOnFence, promotionalUnitPricePiastres, ...line } = quote;
   return { ...line, customization: customizationSnapshot || line.customization };
 }

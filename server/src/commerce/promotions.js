@@ -62,8 +62,11 @@ export function evaluatePromotions(lines, _retiredRules = [], discount = null, {
     if (!Number.isSafeInteger(line.quantity) || line.quantity < 1 || line.quantity > 99 || !Number.isSafeInteger(line.unitPricePiastres) || line.unitPricePiastres < 0 || (line.lineTotalPiastres !== undefined && line.lineTotalPiastres !== line.quantity * line.unitPricePiastres)) throw configurationError('The cart contains invalid prices or quantities.', 'PRICING_INVALID');
     subtotalPiastres = safeSum(subtotalPiastres, line.quantity * line.unitPricePiastres);
     if (kind === 'gift_box_v2' || isEngravingKind(kind)) return null;
-    productSubtotalPiastres = safeSum(productSubtotalPiastres, line.quantity * line.unitPricePiastres);
-    return { line };
+    const discountable = line.promotionalUnitPricePiastres ?? line.unitPricePiastres;
+    if (!Number.isSafeInteger(discountable) || discountable < 0 || discountable > line.unitPricePiastres)
+      throw configurationError('The cart contains invalid promotion prices.', 'PRICING_INVALID');
+    productSubtotalPiastres = safeSum(productSubtotalPiastres, line.quantity * discountable);
+    return { line, discountable };
   }).filter(Boolean);
   let discountPiastres = 0;
   const applied = [];
@@ -74,7 +77,7 @@ export function evaluatePromotions(lines, _retiredRules = [], discount = null, {
     if (discount.perCustomerLimit && customerRedemptionCount >= discount.perCustomerLimit) throw configurationError('Your discount-code usage limit has been reached.', 'DISCOUNT_UNAVAILABLE', 409);
     if (productSubtotalPiastres < discount.minimumSubtotalPiastres) throw configurationError('The cart does not meet this code’s minimum subtotal.', 'DISCOUNT_MINIMUM', 409);
     const eligible = available.filter(({ line }) => (!discount.productIds?.length && !discount.categoryIds?.length) || discount.productIds?.some((id) => String(id) === String(line.productId)) || discount.categoryIds?.some((id) => [line.categoryId, line.subcategoryId, ...(line.categoryIds || [])].filter(Boolean).some((categoryId) => String(categoryId) === String(id))));
-    const eligibleSubtotal = eligible.reduce((total, entry) => safeSum(total, entry.line.quantity * entry.line.unitPricePiastres), 0);
+    const eligibleSubtotal = eligible.reduce((total, entry) => safeSum(total, entry.line.quantity * entry.discountable), 0);
     if (!eligibleSubtotal) throw configurationError('This code does not apply to the current cart.', 'DISCOUNT_INELIGIBLE', 409);
     let amount = configuredDiscount(eligibleSubtotal, discount.kind, discount.value);
     if (discount.maximumDiscountPiastres !== null && discount.maximumDiscountPiastres !== undefined) amount = Math.min(amount, discount.maximumDiscountPiastres);

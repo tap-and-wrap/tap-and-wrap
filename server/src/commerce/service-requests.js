@@ -32,6 +32,8 @@ export async function createServiceRequest(owner, input) {
     return record;
   };
   const existing = await previous(); if (existing) return existing;
+  if (input.service === 'laser_engraving' && input.details.productId)
+    throw commerceError(410, 'PRODUCT_ENGRAVING_RETIRED', 'Product engraving has been discontinued.');
   assertRequestIntakeOpen();
   assertDatabaseWriteAllowed(ServiceRequest.db, env);
   const session = await mongoose.startSession(); let result;
@@ -189,6 +191,9 @@ export async function actOnServiceRequest(id, input, actor) {
       assertLegacyRequestAction(record, input.action);
       const quote = record.quotations.at(-1);
       if (input.action === 'convert' && quote?.orderId) { result = record.toObject(); return; }
+      if (record.service === 'laser_engraving' && (record.details.productId || record.productSnapshot)
+        && ['prepare', 'share', 'accept', 'convert'].includes(input.action))
+        throw commerceError(410, 'PRODUCT_ENGRAVING_RETIRED', 'Product engraving has been discontinued. Existing request records are retained.');
       if (record.revision !== input.revision) throw commerceError(409, 'EDIT_CONFLICT', 'This request changed. Your draft is retained; reload before saving.');
       const now = new Date(), quotes = structuredClone(record.toObject().quotations);
       const latest = quotes.at(-1);

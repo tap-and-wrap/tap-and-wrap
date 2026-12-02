@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {publicImageUrl} from '../../shared/product-seo.mjs';
+import {SLUG,publicImageUrl} from '../../shared/product-seo.mjs';
 
 // The current free Render instance can take about a minute to wake. Only this
 // explicit release reader retries readiness; Worker request deadlines stay strict.
@@ -27,6 +27,10 @@ export async function readPublicSeoCatalog({fetchPage=fetch,maximumPages=200}={}
    const response=await fetchPage(url,{redirect:'error',signal:AbortSignal.timeout(15000),headers:{Accept:'application/json'}});if(!response.ok)throw Error('Public SEO source unavailable');
    const payload=await response.json(),data=payload.data,rows=data?.[kind];
    if(payload.ok!==true||data.version!==1||data.source!=='approved-public-catalog'||!Array.isArray(rows)||rows.length>20||typeof data.checkoutEnabled!=='boolean'||!Number.isFinite(Date.parse(data.generatedAt)))throw Error('Invalid bounded public SEO source');
+   if(kind==='categories'&&!after&&data.occasions!==undefined){
+    if(!Array.isArray(data.occasions)||data.occasions.length>1000||data.occasions.some(row=>typeof row.slug!=='string'||row.slug.length>100||!SLUG.test(row.slug)||typeof row.name!=='string'||!row.name||row.name.length>100))throw Error('Invalid public occasion source');
+    catalog.occasions=data.occasions.map(({slug,name})=>({slug,name}));
+   }
    if(catalog.checkoutEnabled!==null&&catalog.checkoutEnabled!==data.checkoutEnabled)throw Error('Checkout changed during public export');catalog.checkoutEnabled=data.checkoutEnabled;
    catalog.generatedAt=catalog.generatedAt&&Date.parse(catalog.generatedAt)<Date.parse(data.generatedAt)?catalog.generatedAt:data.generatedAt;
    for(const row of rows){if(!/^[a-f0-9]{24}$/.test(row._id||'')||seen.has(row._id)||after&&row._id<=after)throw Error('Public SEO identity or cursor drift');seen.add(row._id);
@@ -41,4 +45,4 @@ export async function readPublicSeoCatalog({fetchPage=fetch,maximumPages=200}={}
  if(!catalog.products.length||!catalog.categories.length)throw Error('Refusing an empty public SEO publication');
  return catalog;
 }
-export const publicCatalogDigest=catalog=>createHash('sha256').update(JSON.stringify({checkoutEnabled:catalog.checkoutEnabled,products:catalog.products,categories:catalog.categories})).digest('hex');
+export const publicCatalogDigest=catalog=>createHash('sha256').update(JSON.stringify({checkoutEnabled:catalog.checkoutEnabled,products:catalog.products,categories:catalog.categories,occasions:catalog.occasions})).digest('hex');

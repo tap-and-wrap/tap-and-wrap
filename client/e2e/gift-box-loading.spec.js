@@ -1,10 +1,10 @@
 import { test,expect } from '@playwright/test';
 import { cartWithProduct,isolatedImageFile } from './commerce-fixtures.js';
-import { localCheckoutFixture } from './gift-box-checkout-fixture.js';
+import { expectGiftAddedAndOpenCart, localCheckoutFixture } from './gift-box-checkout-fixture.js';
 import { beginGiftBox } from './gift-box-fixtures.js';
 
 async function returnToGiftBox(page) {
-  await page.getByRole('banner').getByRole('link',{name:'Customize',exact:true}).click();
+  await page.getByRole('contentinfo').getByRole('link',{name:'Personalized gifts',exact:true}).click();
   await page.locator('main a[href="/customize/gift-box"]').click();
 }
 
@@ -39,12 +39,14 @@ test('cold cart return has eager font faces and no route-specific sticker CSS re
 });
 
 test('personalized Add, cart reload and normal return use the production lazy bundles',async({page})=>{
-  const {fixture}=await localCheckoutFixture(page,{personalized:true});await beginGiftBox(page);
+  const {fixture,audit}=await localCheckoutFixture(page,{personalized:true});await beginGiftBox(page);
   await page.getByRole('button',{name:'Make It Personal',exact:true}).click();
   await page.getByLabel('Choose your photos').setInputFiles(isolatedImageFile('loading-fixture.png'));
   await page.getByLabel('Write a name, special date, or heartfelt message').fill('Loading check');
   await page.getByRole('button',{name:'Finishing Touches',exact:true}).click();await page.getByRole('button',{name:'Next: Review'}).click();
-  await expect(page.getByRole('button',{name:'Add Your Gift to Cart'})).toBeEnabled();await page.getByRole('button',{name:'Add Your Gift to Cart'}).click();await expect(page).toHaveURL(/\/cart$/);
+  await expect(page.getByRole('button',{name:'Add Your Gift to Cart'})).toBeEnabled();
+  await page.getByRole('button',{name:'Add Your Gift to Cart'}).click();
+  await expectGiftAddedAndOpenCart(page,audit);
   expect(fixture.uploads).toHaveLength(1);
   await page.reload();await returnToGiftBox(page);
   await expect(page.locator('.gb-preview-empty')).toBeVisible();
@@ -59,11 +61,11 @@ test('a transient unrelated lazy CSS failure emits preloadError without reloadin
   const photo=await page.locator('.gb-free-photo img').getAttribute('src'),boot=await page.evaluate(()=>window.loadingBoot);
   let failures=0;
   await page.route('**/assets/service-requests-*.css',route=>{failures++;return failures===1 ? route.abort('failed') : route.continue();});
-  await page.getByRole('banner').getByRole('link',{name:'Customize',exact:true}).click();await page.locator('main a[href="/customize/laser-engraving"]').click();
+  await page.getByRole('contentinfo').getByRole('link',{name:'Personalized gifts',exact:true}).click();await page.locator('main a[href="/customize/laser-engraving"]').click();
   await expect(page.getByRole('heading',{name:'This page couldn’t be displayed',exact:true})).toBeVisible();
   expect(failures).toBe(1);expect(await page.evaluate(()=>window.loadingBoot)).toBe(boot);
   expect(await page.evaluate(()=>window.preloadFailures)).toEqual([expect.stringContaining('Unable to preload CSS')]);
-  await page.getByRole('banner').getByRole('link',{name:'Customize',exact:true}).click();await page.locator('main a[href="/customize/gift-box"]').click();
+  await page.getByRole('contentinfo').getByRole('link',{name:'Personalized gifts',exact:true}).click();await page.locator('main a[href="/customize/gift-box"]').click();
   await expect(page.locator('.gb-free-photo img')).toHaveAttribute('src',photo);
   await expect(page.getByLabel('Write a name, special date, or heartfelt message')).toHaveValue('Keep this draft');
   expect(await page.evaluate(()=>window.loadingBoot)).toBe(boot);expect(fixture.uploads).toHaveLength(0);

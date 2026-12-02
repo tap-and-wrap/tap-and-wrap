@@ -1,0 +1,61 @@
+batch2-admin.spec.js > category edits refresh cached homepage departments, occasions and signature cards
+batch2-reliability.spec.js > a verified customer can retry an unavailable order list without being redirected to login
+batch2-reliability.spec.js > admin route focus waits for delayed authorization instead of focusing a temporary loading title
+batch2-shop.spec.js > product-card links and buttons have visible boundaries, readable states and mobile touch targets
+batch2-shop.spec.js > shop controls, product grids and drawers remain contained at 320px
+batch2-shop.spec.js > shop controls, product grids and drawers remain contained at 375px
+batch2-shop.spec.js > shop controls, product grids and drawers remain contained at 390px
+batch2-shop.spec.js > shop controls, product grids and drawers remain contained at 440px
+batch2-shop.spec.js > shop controls, product grids and drawers remain contained at 768px
+batch2-storefront.spec.js > unknown sessions expose no role destinations, then account switching updates both menus and admin sign-out
+batch3-seo.spec.js > actual PageMetadata stops indexing changed API media, prices and stock despite a previously verified static product
+catalog-browser.spec.js > retired catalogue engraving leaves personalization and hidden-product protection intact
+customer-polish.spec.js > canvas movement, fitted engraving and layout at 1024
+customer-polish.spec.js > canvas movement, fitted engraving and layout at 1440
+customer-polish.spec.js > canvas movement, fitted engraving and layout at 320
+customer-polish.spec.js > canvas movement, fitted engraving and layout at 390
+customer-polish.spec.js > canvas movement, fitted engraving and layout at 768
+final-handover.spec.js > curated home questions link to fuller support and confirmed feedback remains truthful
+final-handover.spec.js > storefront, product, cart and checkout composition at 1024px
+final-handover.spec.js > storefront, product, cart and checkout composition at 1440px
+final-handover.spec.js > storefront, product, cart and checkout composition at 320px
+final-handover.spec.js > storefront, product, cart and checkout composition at 390px
+final-handover.spec.js > storefront, product, cart and checkout composition at 768px
+information-pages.spec.js > information pages remain centered and readable at 1024px
+information-pages.spec.js > information pages remain centered and readable at 1440px
+information-pages.spec.js > information pages remain centered and readable at 320px
+information-pages.spec.js > information pages remain centered and readable at 390px
+information-pages.spec.js > information pages remain centered and readable at 768px
+mobile-finish.spec.js > measured sticker frames and outside deselection at 1024
+mobile-finish.spec.js > measured sticker frames and outside deselection at 1440
+mobile-finish.spec.js > measured sticker frames and outside deselection at 320
+mobile-finish.spec.js > measured sticker frames and outside deselection at 390
+mobile-finish.spec.js > measured sticker frames and outside deselection at 768
+owner-handoff-visual.spec.js > Deployed typography storefront and account navigation at 1024
+owner-handoff-visual.spec.js > Deployed typography storefront and account navigation at 1440
+owner-handoff-visual.spec.js > Deployed typography storefront and account navigation at 320
+owner-handoff-visual.spec.js > Deployed typography storefront and account navigation at 390
+owner-handoff-visual.spec.js > Deployed typography storefront and account navigation at 440
+owner-handoff-visual.spec.js > Deployed typography storefront and account navigation at 768
+permanent-visibility.spec.js > variant stock and Made by Request control the actual selected purchase option
+service-requests.spec.js > merchant saves ordinary gift configuration with retired product engraving controls absent
+stage-a.spec.js > approved designer image configuration selects responsive sources with eager loading
+staggered-menu-v2.spec.js > responsive navigation, simplified menu, logo and focus at 1024
+staggered-menu-v2.spec.js > responsive navigation, simplified menu, logo and focus at 1440
+ui-polish-account.spec.js > admin confirms sign out only inside account management at 1024px
+ui-polish-account.spec.js > admin confirms sign out only inside account management at 1440px
+ui-polish-account.spec.js > admin confirms sign out only inside account management at 320px
+ui-polish-account.spec.js > admin confirms sign out only inside account management at 390px
+ui-polish-account.spec.js > admin confirms sign out only inside account management at 768px
+ui-polish-toast.spec.js > toast stays centered below the measured storefront header at 1024px
+ui-polish-toast.spec.js > toast stays centered below the measured storefront header at 1440px
+ui-polish-toast.spec.js > toast stays centered below the measured storefront header at 320px
+ui-polish-toast.spec.js > toast stays centered below the measured storefront header at 390px
+ui-polish-toast.spec.js > toast stays centered below the measured storefront header at 768px
+ui-polish-toast.spec.js > toast types, announcements, safe offsets and reduced motion remain consistent
+upload-performance.spec.js > a stalled private upload times out without a false cart success
+upload-performance.spec.js > upload continues during ordinary navigation and confirms exactly one add
+v11-stage2.spec.js > Gift Card checkbox allows an explicitly selected empty message at 1440px
+v11-stage2.spec.js > Gift Card checkbox allows an explicitly selected empty message at 390px
+v11-stage2.spec.js > cancelling a native photo picker does not clear Gift Box layout or produce upload status
+v11-stage2.spec.js > first sticker character preserves editor focus and layout instead of resizing the workspace

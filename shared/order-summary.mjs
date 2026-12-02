@@ -14,8 +14,10 @@ export function orderSummaryRows(lines) {
     const personal = line.giftPersonalization || line.giftBox?.personalization;
     const engraving = gift ? (personal?.engravings || []).reduce((sum, entry) => sum + entry.pricePiastres, 0) * line.quantity
       : (line.productEngravingSnapshot?.surchargePiastres ?? line.productEngraving?.surchargePiastres ?? 0) * line.quantity;
-    add(gift ? 'gifts' : 'products', gift ? 'Gift Boxes' : 'Products', total - engraving);
+    const extras = (line.addOnItems || []).reduce((sum, item) => sum + item.quantity * item.unitPricePiastres, 0);
+    add(gift ? 'gifts' : 'products', gift ? 'Gift Boxes' : 'Products', total - engraving - extras);
+    if (extras > 0) add('extras', 'Gift extras', extras);
     if (engraving > 0) add('engraving', 'Engraving', engraving);
   }
-  return ['products', 'gifts', 'engraving'].flatMap(id => rows.has(id) ? [rows.get(id)] : []);
+  return ['products', 'gifts', 'extras', 'engraving'].flatMap(id => rows.has(id) ? [rows.get(id)] : []);
 }

@@ -36,6 +36,7 @@ export async function prepareCheckoutPayment(owner, checkoutKey, fingerprint, al
       if (intent.expiresAt <= new Date() || !Number.isSafeInteger(intent.quote.totalPiastres) || intent.quote.totalPiastres <= 0) throw review();
       if (await CheckoutIntent.countDocuments({ owner, state: 'open', payment: { $exists: true } }).session(session) >= 10) throw commerceError(409, 'CHECKOUT_REFERENCE_LIMIT', 'Your earlier transfer references need checking. Do not transfer again. Contact the store with your references.');
       intent.payment = { version: 'checkout-payment-v1', reference: randomUUID(), state: 'prepared', destination: approvedInstaPayDestination,
+        quoteFingerprint: fingerprint, ...(intent.delivery ? { delivery: intent.delivery } : {}),
         amountPiastres: intent.quote.totalPiastres, allocations: allocations.map(group => ({ scope: group.id, amountPiastres: group.amountPiastres })),
         expiresAt: intent.expiresAt, createdAt: new Date() };
       // Instructions expire in ten minutes, but evidence of a possible transfer

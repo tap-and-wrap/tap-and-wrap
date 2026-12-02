@@ -15,7 +15,7 @@ export default function CustomerWords() {
       const next = element.scrollLeft + element.clientWidth < element.scrollWidth - 2;
       setEdges(current => current.previous === previous && current.next === next ? current : { previous, next });
     };
-    update();
+    // The first ResizeObserver delivery runs after layout.
     const observer = new ResizeObserver(update);
     observer.observe(element);
     element.addEventListener('scroll', update, { passive: true });

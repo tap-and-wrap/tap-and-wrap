@@ -19,6 +19,7 @@ const schema = new mongoose.Schema({
   updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   initialProvisioningVersion: { type: String, default: null, immutable: true },
   initialProvisionedAt: { type: Date, default: null, immutable: true },
+  signatureMigrationFence: { type: Number, default: undefined },
 }, { timestamps: true, strict: 'throw', optimisticConcurrency: true, autoCreate: false, autoIndex: false });
 schema.index({ componentId: 1 }, { unique: true });
 schema.pre('validate', function () {

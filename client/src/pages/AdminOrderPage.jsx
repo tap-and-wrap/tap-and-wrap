@@ -64,6 +64,8 @@ export default function AdminOrderPage() {
   const [loadingFile, setLoadingFile] = useState(false);
   const query = useQuery({ queryKey: ['admin', 'commerce', 'order', id], queryFn: ({ signal }) => adminCommerceGet('/orders/' + id, undefined, signal), retry: false, staleTime: 0, gcTime: 0 });
   const order = query.data?.order;
+  const confirmDelivery = useMutation({ mutationFn: () => adminCommercePatch('/orders/' + id + '/delivery', { revision: order.revision, date: order.delivery.date }),
+    onSuccess: async () => { await Promise.all([query.refetch(), invalidateAdminDependencies(queryClient, 'orders')]); } });
   const choices = order ? adminOrderActions(order, { fulfillmentState, paymentState }) : { fulfillment: [], payment: [] };
   const validSelection = Boolean(fulfillmentState || paymentState) && (!fulfillmentState || choices.fulfillment.includes(fulfillmentState)) && (!paymentState || choices.payment.includes(paymentState));
   const mutation = useMutation({ mutationFn: () => adminCommercePatch('/orders/' + id + '/state', { revision: order.revision, ...(fulfillmentState ? { fulfillmentState } : {}), ...(paymentState ? { paymentState } : {}), ...(publicReason.trim() ? { publicReason: publicReason.trim() } : {}), ...(internalNote.trim() ? { internalNote: internalNote.trim() } : {}) }), onSuccess: async () => { setFulfillmentState(''); setPaymentState(''); setPublicReason(''); setInternalNote(''); await invalidateAdminDependencies(queryClient, 'orders'); } });
@@ -77,6 +79,12 @@ export default function AdminOrderPage() {
   const totals = order?.pricing || order?.totals || order;
   return <AdminLayout title={order ? `Order #${order.orderNumber}` : 'Order details'} description={order ? `${adminDate(order.createdAt)} · ${order.customer?.name || 'Customer'}` : undefined} busy={query.isPending} actions={<Link className="admin-button admin-button-secondary" to="/admin/orders">All orders</Link>}>
     {query.isPending ? <div role="status" className="v11-admin-skeleton">Loading order details…</div> : query.error ? <div className="admin-state" role="alert"><p>{commerceError(query.error)}</p><button className="admin-button admin-button-secondary" onClick={() => query.refetch()}>Retry</button></div> : order && <div className="v11-admin-order">
+      {order.delivery?.state === 'requested' && !['cancelled', 'returned', 'delivery_failed'].includes(order.fulfillmentState) && ['received', 'confirmed', 'preparing'].includes(order.merchandiseFulfillment || order.fulfillmentState) &&
+        <section className="admin-panel"><h2>Confirm requested delivery</h2>
+          <p>{order.delivery.date} &middot; {({ same_day: 'Same-day', tomorrow: 'Tomorrow', scheduled: 'Scheduled' })[order.delivery.method]}</p>
+          <button type="button" className="admin-button" disabled={confirmDelivery.isPending || query.isFetching} onClick={() => confirmDelivery.mutate()}>Confirm requested date</button>
+          {confirmDelivery.error && <p role="alert">{commerceError(confirmDelivery.error)}</p>}
+        </section>}
       <section className="v11-order-topline" aria-label="Order overview"><div><p className="admin-eyebrow">Order status</p><strong>{stateLabel(order.merchandiseFulfillment || order.fulfillmentState)}</strong><span>{order.orderNumber && `Order #${order.orderNumber}`}</span></div><div><p className="admin-eyebrow">Order total</p><strong>{Number.isSafeInteger(totals?.totalPiastres) ? money(totals.totalPiastres) : '—'}</strong><span>Saved at purchase</span></div><div><p className="admin-eyebrow">Payment</p><strong>{stateLabel(order.paymentState)}</strong><span>{order.paymentMethod === 'instapay' ? 'InstaPay' : order.paymentMethod === 'cod' ? 'Cash on Delivery' : 'Payment method'}</span></div></section>
       <div className="v11-order-columns"><div className="v11-order-main">
         <section className="admin-panel v11-admin-panel" id="order-items"><div className="v11-panel-heading"><div className="v11-panel-icon"><Package size={19}/></div><div><h2>Purchased items</h2><p>Exact selections and personalizations saved with the order</p></div></div><OrderRecord order={order} headingLevel={2} admin /></section>

@@ -50,7 +50,7 @@ test('public cards and details preserve positive prices without exposing raw ima
   };
   const card = publicProductCard(product);
   assert.equal(card.pricePiastres, 123);
-  assert.equal(card.compareAtPiastres, 200);
+  assert.equal(card.compareAtPiastres, null);
   assert.equal(card.requiresOptions, true);
   assert.equal('galleryKeys' in card, false);
   assert.equal('mainImageKey' in card, false);

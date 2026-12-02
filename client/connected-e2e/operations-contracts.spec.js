@@ -91,11 +91,45 @@ test('real public query contract caps pages, counts filtered approvals and drive
   expect(soldOut.products.every(product => product.orderingAvailable === false)).toBe(true);
   expect((await context.request.get(`${base}&minPrice=1500&maxPrice=1200`)).status()).toBe(400);
   expect((await context.request.get(`${base}&minPrice=-1`)).status()).toBe(400);
-  await page.goto('/shop?q=ConnectedCatalogBatch3&sort=price_asc');
-  await expect(page.locator('.catalog-card')).toHaveCount(20);
-  await page.getByRole('button', { name: 'Next page', exact: true }).click();
-  await expect(page.locator('.catalog-card')).toHaveCount(7); await expect(page).toHaveURL(/page=2/);
-  await page.goBack(); await expect(page.locator('.catalog-card')).toHaveCount(20);
+  const shop = '/shop?q=ConnectedCatalogBatch3&sort=price_asc';
+  const cards = page.locator('.catalog-card .catalog-card-link');
+  const paths = products => products.map(({ publicPath }) => publicPath);
+  const expectCards = async products => {
+    await expect(cards).toHaveCount(products.length);
+    await expect.poll(() => cards.evaluateAll(links => links.map(link => link.getAttribute('href')))).toEqual(paths(products));
+  };
+  const browserPage = number => page.waitForResponse(response => {
+    const { pathname, searchParams } = new URL(response.url());
+    return response.request().method() === 'GET' && pathname === '/api/v1/public/products'
+      && searchParams.get('page') === String(number);
+  });
+  const expectBrowserPage = async (response, expected) => {
+    expect(response.status()).toBe(200);
+    const query = new URL(response.url()).searchParams;
+    expect(Object.fromEntries(query)).toMatchObject({ q: 'ConnectedCatalogBatch3', sort: 'price_asc', limit: '20' });
+    expect(query.has('collection')).toBe(false);
+    const { data } = await response.json();
+    expect(data.pagination).toEqual(expected.pagination);
+    expect(paths(data.products)).toEqual(paths(expected.products));
+  };
+  const initialPage = browserPage(1);
+  await page.goto(shop);
+  await expectBrowserPage(await initialPage, first);
+  await expectCards(first.products);
+  const nextPage = browserPage(2);
+  await page.getByRole('button', { name: 'Show more', exact: true }).click();
+  await expect(page).toHaveURL(shop + '&page=2');
+  await expectBrowserPage(await nextPage, second);
+  await expectCards(allProducts);
+  await expect(page.getByRole('button', { name: 'Show more', exact: true })).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(shop);
+  await expectCards(first.products);
+  await page.goto(shop + '&page=2');
+  await expectCards(second.products);
+  await page.goBack();
+  await expect(page).toHaveURL(shop);
+  await expectCards(first.products);
   await page.locator('details').filter({has:page.locator('summary').filter({hasText:/^Price$/})}).locator('summary').click();
   await page.getByLabel('Minimum price (EGP)', { exact: true }).fill('12.');
   await expect(page.getByLabel('Minimum price (EGP)', { exact: true })).toHaveValue('12.');

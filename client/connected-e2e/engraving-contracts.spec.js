@@ -27,12 +27,24 @@ test('connected builder: nine types, all modes, memory draft, widths, cart and u
     await screen(page,info,`step-2-${subtype.toLowerCase()}`,390);
   }
   await page.getByRole('radio',{name:'Text',exact:true}).check();
-  await page.setViewportSize({width:1440,height:1000});await page.getByRole('link',{name:'Customize',exact:true}).first().click();await page.goBack();await expect(page.getByLabel('Your engraving text')).toHaveValue('أحمد\n2026');
+  await page.setViewportSize({width:1440,height:1000});
+  const draftUrl = page.url();
+  await page.getByRole('navigation',{name:'Main navigation',exact:true}).getByRole('link',{name:'Shop All',exact:true}).click();
+  await expect(page).toHaveURL('/shop?collection=all');
+  await expect(page.getByRole('navigation',{name:'Engraving steps'})).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(draftUrl);
+  await expect(page.getByLabel('Your engraving text')).toHaveValue('أحمد\n2026');
   await page.getByRole('button',{name:'Continue',exact:true}).click();for(const width of [320,390,768,1440])await screen(page,info,'step-3',width);
-  await page.getByRole('button',{name:'Add Engraving to Cart',exact:true}).click();await expect(page.getByText('Engraving added to cart.',{exact:true})).toBeVisible();
-  const response=await context.request.get(api+'/api/v1/commerce/cart');const cart=(await response.json()).data.cart;expect(cart.items).toHaveLength(1);expect(cart.items[0].unitPricePiastres).toBe(10000);expect(JSON.stringify(cart)).not.toContain('itemPhotoUploadId');
+  const cart=await saveCartItem(page, () => page.getByRole('button',{name:'Add Engraving to Cart',exact:true}).click());
+  await expect(page.getByText('Engraving added to cart.',{exact:true})).toBeVisible();
+  expect(cart.items).toHaveLength(1);expect(cart.items[0].unitPricePiastres).toBe(10000);expect(JSON.stringify(cart)).not.toContain('itemPhotoUploadId');
   await page.getByRole('link',{name:/^Cart(?:,|$)/}).first().click();expect(cart.items[0].kind).toBe('engraving_service_v1');await screen(page,info,'cart',390);await screen(page,info,'cart',1440);
-  await page.goto('/customize/laser-engraving?edit='+cart.items[0].id);await expect(page.getByRole('heading',{name:'Choose your item',exact:true})).toBeVisible();await page.getByRole('button',{name:'Continue',exact:true}).click();await page.getByText('Any special requests?',{exact:true}).click();await page.getByLabel('Positioning, orientation, size or handling notes').fill('Keep the cap separate.');await screen(page,info,'step-2-special-requests',390);await page.getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('button',{name:'Add Engraving to Cart'}).click();await expect(page.getByText('Engraving added to cart.',{exact:true})).toBeVisible();await page.getByRole('link',{name:/^Cart(?:,|$)/}).first().click();expect((await(await context.request.get(api+'/api/v1/commerce/cart')).json()).data.cart.items).toHaveLength(1);
+  await page.goto('/customize/laser-engraving?edit='+cart.items[0].id);await expect(page.getByRole('heading',{name:'Choose your item',exact:true})).toBeVisible();await page.getByRole('button',{name:'Continue',exact:true}).click();await page.getByText('Any special requests?',{exact:true}).click();await page.getByLabel('Positioning, orientation, size or handling notes').fill('Keep the cap separate.');await screen(page,info,'step-2-special-requests',390);await page.getByRole('button',{name:'Continue',exact:true}).click();
+  const updatedCart=await saveCartItem(page, () => page.getByRole('button',{name:'Add Engraving to Cart',exact:true}).click());
+  await expect(page.getByText('Engraving added to cart.',{exact:true})).toBeVisible();
+  await page.getByRole('link',{name:/^Cart(?:,|$)/}).first().click();
+  expect(updatedCart.items).toHaveLength(1);
   await page.getByRole('link',{name:'Proceed to Checkout',exact:true}).click();await page.getByLabel('Full name').fill('Isolated Customer');await page.getByLabel('Email',{exact:true}).fill('fixture@example.test');await page.getByLabel('Phone number').fill('01012345678');await chooseOption(page.getByLabel('Governorate'), 'cairo');await page.getByLabel(/^City \/ Area/).fill('Fixture Cairo');await page.getByLabel(/^Street address/).fill('10 Fixture Return Street');
   await expect(page.getByText('Initial contact within 12 hours.',{exact:true})).toHaveCount(0);await expect(page.getByRole('radio',{name:'COD on agreed return / handoff'})).toBeChecked();await expect(page.getByRole('button',{name:'Place Order',exact:true})).toBeEnabled();await screen(page,info,'checkout',390);await screen(page,info,'checkout',1440);
   await page.getByRole('button',{name:'Place Order',exact:true}).click();await expect(page.getByRole('heading',{name:'Thank you for your order!',exact:true})).toBeVisible();

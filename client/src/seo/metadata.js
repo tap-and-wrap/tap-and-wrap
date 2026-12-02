@@ -3,11 +3,12 @@ export { SLUG, cleanText, publicImageUrl, productSeoSignature };
 import { productHref } from '../../../shared/product-paths.mjs';
 import { categoryHref } from '../../../shared/category-paths.mjs';
 export const BRAND_NAME = 'Tap & Wrap';
-export const HERO_HEADLINE = 'Makes someone’s heart flap with Tap & Wrap.';
+import { storefrontDefaults } from '../../../shared/gifting.mjs';
+export const HERO_HEADLINE = storefrontDefaults.headline;
 export const PUBLIC_STATIC_ROUTES = Object.freeze({
   '/reviews': { title: 'All Customer Reviews | Tap & Wrap', description: 'Read 64 owner-approved customer testimonials in Egyptian Arabic and English.', heading: 'All Customer Reviews' },
   '/': { title: 'Tap & Wrap | Thoughtful Gifts & Personalization', description: 'Explore Tap & Wrap gifts, product personalization, gift-box building and configured laser engraving.', heading: HERO_HEADLINE },
-  '/shop': { title: 'Shop Gifts | Tap & Wrap', description: 'Browse approved Tap & Wrap gifts by category, availability and price.', heading: 'Shop Our Gifts' },
+  '/shop': { title: 'Shop Gifts | Tap & Wrap', description: 'Discover handmade signature boxes and gifts by occasion, recipient and budget.', heading: 'Signature Boxes' },
   '/customize': { title: 'Personalized Gifts | Tap & Wrap', description: 'Explore Build Your Gift Box and Laser Engraving, with options configured for eligible products.', heading: 'Make It Yours' },
   '/customize/gift-box': { title: 'Build Your Gift Box | Tap & Wrap', description: 'Arrange your own Gift Box, choose thoughtful finishing touches and preview your complete design.', heading: 'Build Your Gift Box' },
   '/customize/laser-engraving': { title: 'Laser Engraving | Tap & Wrap', description: 'Personal engraving for an item you already own. Physical inspection and final design approval before payment.', heading: 'Laser Engraving' },
@@ -67,7 +68,7 @@ export function productMetadata(product, origin, { indexable = true, checkoutEna
   const pathname = displayable ? productHref(product) : '/products/unavailable';
   const imageUrl = displayable ? publicImageUrl(product.mainImageUrl, mediaOrigins) : null;
   const title = displayable ? `${cleanText(product.name, 120)} | Tap & Wrap` : 'Product unavailable | Tap & Wrap';
-  const description = displayable ? cleanText(product.description) || `Explore ${cleanText(product.name, 100)} from Tap & Wrap.` : 'This product is not available.';
+  const description = displayable ? cleanText(product.shortDescription) || cleanText(product.description) || `Explore ${cleanText(product.name, 100)} from Tap & Wrap.` : 'This product is not available.';
   const url = canonicalUrl(origin, pathname);
   const structuredData = [];
   const indexEligible = eligible && Boolean(imageUrl) && mediaVerified !== false;

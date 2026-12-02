@@ -1,14 +1,20 @@
 // Missing switch preserves existing field-based products. Explicit false disables
 // requirements without deleting the merchant's saved field definitions.
 export function productPersonalizationFields(personalization) {
-  return personalization?.requiredBeforePurchase === false ? [] : personalization?.fields || [];
+  const fields = Array.from(personalization?.fields || []);
+  if (personalization?.requiredBeforePurchase !== false) return fields;
+  if (!personalization.optionalTextEnabled) return [];
+  return fields.filter(field => ['short_text', 'long_text'].includes(field.type))
+    .map(field => ({ ...(field.toObject?.() || field), required: false }));
 }
 
 export function productPersonalizationIssues(personalization) {
-  if (personalization?.requiredBeforePurchase !== true) return [...photoSpaceIssues(personalization), ...customerPhotoIssues(personalization)];
-  const fields = personalization.fields;
+  const required = personalization?.requiredBeforePurchase === true;
+  const optional = personalization?.requiredBeforePurchase === false && personalization.optionalTextEnabled === true;
+  if (!required && !optional) return [...photoSpaceIssues(personalization), ...customerPhotoIssues(personalization)];
+  const fields = required ? personalization.fields : productPersonalizationFields(personalization);
   const issues = [...photoSpaceIssues(personalization), ...customerPhotoIssues(personalization)];
-  if (!Array.isArray(fields) || !fields.length || fields.length > 20) return ['Configure between one and twenty personalization fields.'];
+  if (!Array.isArray(fields) || required && !fields.length || fields.length > 20) return ['Configure between one and twenty personalization fields.'];
   if (new Set(fields.map(field => field.key)).size !== fields.length) issues.push('Personalization fields must have unique identities.');
   let minimumImages = 0;
   for (const field of fields) {

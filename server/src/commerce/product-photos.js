@@ -3,7 +3,7 @@ import { CUSTOMER_PHOTOS_KEY, legacyPhotoFields, optionalPhotoFields } from '../
 import { commerceError } from './errors.js';
 import { fingerprint } from './pricing.js';
 export const photoSelectionInput = z.object({ contractVersion: z.enum(['product-photos-v1','product-photos-v2']), mode: z.enum(['as_is','photos']), configurationVersion: z.number().int().positive() }).strict();
-export const photoEditFingerprint = line => fingerprint({ productId: String(line.productId), variantKey: line.variantKey ?? null, quantity: line.quantity, personalization: line.personalization || {}, photoSelection: line.photoSelection });
+export const photoEditFingerprint = line => fingerprint({ productId: String(line.productId), variantKey: line.variantKey ?? null, quantity: line.quantity, personalization: line.personalization || {}, photoSelection: line.photoSelection, ...(line.addOns?.length ? { addOns: line.addOns } : {}) });
 export function photoPurchase(product, line) {
   const configuration = product.personalization, selected = line.photoSelection ? photoSelectionInput.parse(line.photoSelection) : null;
   // Legacy records retain their original roles and exact v1 validation. No conversion.

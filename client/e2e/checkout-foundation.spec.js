@@ -61,10 +61,27 @@ test('COD mobile checkout shows merchandise-only amount and Pending Confirmation
 test('InstaPay saves checkout-bound proof before accepting one unpaid order', async ({page},info)=>{
   const fixture=await foundation(page);
   await page.goto('/checkout');await fillCheckout(page);
-  await page.getByRole('radio',{name:/InstaPay/}).check();
-  await expect(page.getByText('01060673073',{exact:true})).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'View transfer details',exact:true})).toHaveCount(0);
+  const endpoint = '**/api/v1/commerce/checkout/payments';
+  const requested = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  await page.route(endpoint, async route => {
+    if (route.request().method() === 'POST') {
+      requested.resolve(route.request());
+      await release.promise;
+    }
+    await route.fallback();
+  });
+  try {
+    await page.getByRole('radio',{name:/InstaPay/}).check();
+    const request = await requested.promise;
+    expect(request.postDataJSON()).toMatchObject({ checkoutKey: expect.any(String), paymentMethod: 'instapay' });
+    await expect(page.getByText('01060673073',{exact:true})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'View transfer details',exact:true})).toHaveCount(0);
+  } finally {
+    release.resolve();
+  }
   await expect(page.getByText('01060673073',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy transfer amount' })).toContainText('250.00');
   expect(fixture.submissions).toHaveLength(0);expect(fixture.uploads).toHaveLength(0);
   await page.getByLabel(/^Transfer sender name/).fill('Fixture Sender');
   await page.getByLabel('Transaction screenshot',{exact:true}).setInputFiles(isolatedImageFile());
@@ -75,6 +92,7 @@ test('InstaPay saves checkout-bound proof before accepting one unpaid order', as
   }
   await page.getByRole('button',{name:'Place Order',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Thank you for your order!',exact:true})).toBeVisible();
+  expect(fixture.submissions).toHaveLength(1);
   expect(fixture.uploads).toHaveLength(1);expect(fixture.uploads[0].checkoutKey).toBe(fixture.submissions[0].checkoutKey);
   expect(fixture.uploads[0].orderId).toBeUndefined();expect(fixture.order.paymentState).toBe('awaiting_verification');
 });

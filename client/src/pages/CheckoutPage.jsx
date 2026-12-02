@@ -1,3 +1,4 @@
+import DeliveryPreference from '../commerce/DeliveryPreference.jsx';
 import { assertAuthGeneration, authGeneration } from '../services/api.js';
 import CheckoutInstaPay from '../commerce/CheckoutInstaPay.jsx';
 import OrderSuccess from '../commerce/OrderSuccess.jsx';
@@ -38,6 +39,7 @@ export default function CheckoutPage() {
   const [customer, setCustomer] = useState({ name: '', email: '', phone: '', governorate: '', addressVersion: 'delivery-address-v3', city: '', street: '', building: '', floor: '', apartment: '', notes: '' });
   const [accepted, setAccepted] = useState(null);
   const acceptedOwner = useRef(null);
+  const [deliveryDraft, setDeliveryDraft] = useState(undefined);
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [checkoutPayment,setCheckoutPayment] = useState(null);
   const methodChosen = useRef(false);
@@ -59,6 +61,7 @@ export default function CheckoutPage() {
   useEffect(() => {
     submissionKey.current = null; requestSnapshot.current = null;
     setCustomer({ name: session.user?.name || '', email: session.user?.email || '', phone: session.user?.phone || '', governorate: '', addressVersion: 'delivery-address-v3', city: '', street: '', building: '', floor: '', apartment: '', notes: '' });
+    setDeliveryDraft(undefined);
     setCheckoutPayment(null); setPaymentMethod('cod'); methodChosen.current = false;
     setFieldErrors({}); setFieldError(''); setRecoveryMessage('');
     setUncertainOwner(null);
@@ -97,6 +100,7 @@ export default function CheckoutPage() {
       setCheckoutPayment(null); setKeyRevision(value=>value+1);
       return;
     }
+    if (recovered?.delivery?.governorate) setCustomer(current => current.governorate ? current : { ...current, governorate: recovered.delivery.governorate });
     if (!methodChosen.current && recovered?.paymentMethod) {
       setPaymentMethod(recovered.paymentMethod === 'instapay' && (recovered.paymentRecoverable === false || !['prepared','proof_received','reconciliation'].includes(recovered.payment?.state)) ? 'cod' : recovered.paymentMethod);
     }
@@ -107,9 +111,12 @@ export default function CheckoutPage() {
   }, [recoveredPayment.data, session.ownerKey]);
   useEffect(() => { setAccepted(null); acceptedOwner.current = null; }, [session.ownerKey]);
 
-  const quote = useQuery({ queryKey: privateQueryKey(session.ownerKey, 'checkout-quote', checkoutOwner, checkoutKey, paymentMethod, appliedCode, customer.governorate, cart.items, cart.subtotalPiastres, cart.quantity), queryFn: async ({ signal }) => {
+  const recoveredDelivery = paymentRecovery.data?.delivery;
+  const delivery = !engravingOnly && (deliveryDraft !== undefined ? deliveryDraft
+    : recoveredDelivery && { method: recoveredDelivery.method, date: recoveredDelivery.date }) || null;
+  const quote = useQuery({ queryKey: privateQueryKey(session.ownerKey, 'checkout-quote', checkoutOwner, checkoutKey, paymentMethod, appliedCode, customer.governorate, delivery, cart.items, cart.subtotalPiastres, cart.quantity), queryFn: async ({ signal }) => {
     submissionKey.current = checkoutKey;
-    const payload = { checkoutKey, paymentMethod, ...(customer.governorate ? { governorate: customer.governorate } : {}), ...(appliedCode ? { discountCode: appliedCode } : {}) };
+    const payload = { checkoutKey, paymentMethod, ...(delivery ? { delivery } : {}), ...(customer.governorate ? { governorate: customer.governorate } : {}), ...(appliedCode ? { discountCode: appliedCode } : {}) };
     const send = observed => commercePost('/checkout/quote', { ...payload, quoteSequence: nextQuoteSequence(checkoutOwner,checkoutKey,observed) }, { signal });
     try { return await send(paymentRecovery.data?.quoteSequence || 0); }
     catch(error) {
@@ -117,7 +124,7 @@ export default function CheckoutPage() {
       const latest = await commerceGet(`/checkout/payments/${checkoutKey}`,undefined,signal);
       return send(latest.quoteSequence || 0);
     }
-  }, enabled: session.ready && enabled && !accepted && !preparing && !restarting && paymentRecovery.isSuccess && paymentRecovery.data?.state !== 'consumed' && (engravingOnly || config.data?.shippingStatus !== 'included_in_checkout' || Boolean(customer.governorate)) && !(paymentRecovery.data?.paymentMethod && !methodChosen.current && paymentMethod !== (paymentRecovery.data.paymentMethod === 'instapay' && (paymentRecovery.data.paymentRecoverable === false || !['prepared','proof_received','reconciliation'].includes(paymentRecovery.data.payment?.state)) ? 'cod' : paymentRecovery.data.paymentMethod)) && !uncertain && cart.items.length > 0, retry: false, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: false });
+  }, enabled: session.ready && enabled && !accepted && !preparing && !restarting && paymentRecovery.isSuccess && paymentRecovery.data?.state !== 'consumed' && (!delivery || Boolean(customer.governorate)) && (engravingOnly || !config.data?.destinationRequired && config.data?.shippingStatus !== 'included_in_checkout' || Boolean(customer.governorate)) && !(paymentRecovery.data?.paymentMethod && !methodChosen.current && paymentMethod !== (paymentRecovery.data.paymentMethod === 'instapay' && (paymentRecovery.data.paymentRecoverable === false || !['prepared','proof_received','reconciliation'].includes(paymentRecovery.data.payment?.state)) ? 'cod' : paymentRecovery.data.paymentMethod)) && !uncertain && cart.items.length > 0, retry: false, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: false });
   restartScope.current = `${session.ownerKey}:${checkoutOwner}:${checkoutKey}`;
   async function restartCheckout() {
     const scope = restartScope.current, generation = authGeneration();
@@ -134,10 +141,12 @@ export default function CheckoutPage() {
       // Persist the new opaque key immediately so refresh resumes this attempt.
       persistCheckoutSession(checkoutOwner);
       submissionKey.current = null; requestSnapshot.current = null;
+      setDeliveryDraft(null);
       setCheckoutPayment(null); setKeyRevision(value => value + 1);
       methodChosen.current = true;
     } finally { if (generation === authGeneration()) setRestarting(false); }
   }
+  const choices = quote.data?.delivery?.choices || quote.error?.response?.data?.error?.deliveryChoices || [];
   const totals = quote.data?.totals || quote.data?.quote || quote.data;
   useEffect(() => { if (quote.data?.tracking) emitTracking(quote.data.tracking); }, [quote.data]);
   const recover = useMutation({ mutationFn: () => commerceGet(`/checkout/submissions/${checkoutSession(checkoutOwner).key}`), onSuccess: result => {
@@ -156,11 +165,11 @@ export default function CheckoutPage() {
     if (!enabled) throw new Error('Ordering has not been enabled yet.');
     submissionKey.current ||= checkoutSession(checkoutOwner).key;
     setUploadStatus('Submitting your order securely…');
-    requestSnapshot.current = { checkoutKey: submissionKey.current, customer: { ...customer }, paymentMethod, ...(appliedCode ? { discountCode: appliedCode } : {}) };
+    requestSnapshot.current = { checkoutKey: submissionKey.current, customer: { ...customer }, paymentMethod, ...(delivery ? { delivery } : {}), ...(appliedCode ? { discountCode: appliedCode } : {}) };
     markCheckoutPending(checkoutOwner);
     return commercePost('/orders', requestSnapshot.current);
   }, onSuccess: confirmed, onError: (error) => {
-    const reviewable = !checkoutPayment?.reference && ['CHECKOUT_QUOTE_REQUIRED', 'CHECKOUT_CHANGED', 'PRODUCT_UNAVAILABLE', 'INSUFFICIENT_STOCK', 'QUOTATION_REQUIRED', 'ENGRAVING_REVIEW_REQUIRED', 'ENGRAVING_TYPE_UNAVAILABLE', 'ENGRAVING_CHANGED', 'ENGRAVING_MIXED_CHECKOUT', 'ENGRAVING_DISABLED', 'INVALID_UPLOAD_REFERENCES'].includes(error.response?.data?.error?.code);
+    const reviewable = !checkoutPayment?.reference && ['CHECKOUT_QUOTE_REQUIRED', 'CHECKOUT_CHANGED', 'DELIVERY_DATE_UNAVAILABLE', 'DELIVERY_DESTINATION_UNAVAILABLE', 'ADD_ON_STOCK_EXCEEDED', 'PRODUCT_UNAVAILABLE', 'INSUFFICIENT_STOCK', 'QUOTATION_REQUIRED', 'ENGRAVING_REVIEW_REQUIRED', 'ENGRAVING_TYPE_UNAVAILABLE', 'ENGRAVING_CHANGED', 'ENGRAVING_MIXED_CHECKOUT', 'ENGRAVING_DISABLED', 'INVALID_UPLOAD_REFERENCES'].includes(error.response?.data?.error?.code);
     if (reviewable) { markCheckoutRejected(checkoutOwner); requestSnapshot.current = null; setUncertainOwner(null); void refresh().catch(() => {}); void quote.refetch(); }
     else if (requestSnapshot.current && (!error.response || error.response.status >= 500 || error.response.status === 409)) setUncertainOwner(checkoutOwner);
     else if (requestSnapshot.current) { markCheckoutRejected(checkoutOwner); requestSnapshot.current = null; }
@@ -198,8 +207,10 @@ export default function CheckoutPage() {
         <div className="commerce-field"><label htmlFor={`${prefix}-floor`}>Floor</label><input {...control('floor')} maxLength={50}/><FieldError id={`${prefix}-floor`}>{fieldErrors.floor}</FieldError></div>
         <div className="commerce-field"><label htmlFor={`${prefix}-apartment`}>Apartment</label><input {...control('apartment')} maxLength={50}/><FieldError id={`${prefix}-apartment`}>{fieldErrors.apartment}</FieldError></div>
         <details className="commerce-order-notes" open={fieldErrors.notes ? true : undefined}><summary>Add delivery notes<ChevronDown size={18} aria-hidden="true"/></summary><div className="commerce-field"><label htmlFor={`${prefix}-notes`}>Order notes</label><textarea {...control('notes')} maxLength={1000} rows={2}/><FieldError id={`${prefix}-notes`}>{fieldErrors.notes}</FieldError></div></details>
-      </div><p className="commerce-delivery-policy">{engravingOnly ? 'Item handoff and return arrangements are confirmed separately with the store.' : Number.isSafeInteger(totals?.shippingPiastres) ? 'Delivery is included in the confirmed order total.' : customer.governorate ? 'Delivery is confirmed separately until the store activates fixed rates.' : 'Choose your governorate to calculate the delivery total.'}</p><fieldset className="commerce-payment"><legend>Payment</legend><label><input type="radio" name="payment" value="cod" disabled={submit.isPending} checked={paymentMethod === 'cod'} onChange={() => { methodChosen.current = true; setPaymentMethod('cod'); }} />{engravingOnly ? 'COD on agreed return / handoff' : 'Cash on Delivery'}</label><label><input type="radio" name="payment" value="instapay" checked={paymentMethod === 'instapay'} onChange={() => { methodChosen.current = true; setPaymentMethod('instapay'); }} />{engravingOnly ? 'InstaPay' : hasEngraving || cart.items.some(item => item.kind === 'gift_box_v2') ? 'InstaPay' : 'InstaPay \u2014 full payment'}</label>
-        <div hidden={paymentMethod !== 'instapay'}><CheckoutInstaPay onCheckStatus={checkPaymentStatus} recovery={paymentRecovery.data} onRestart={restartCheckout} active={paymentMethod === 'instapay'} key={`${session.ownerKey}:${checkoutSession(checkoutOwner).key}`} owner={session.ownerKey} checkoutOwner={checkoutOwner} checkoutKey={checkoutSession(checkoutOwner).key} governorate={customer.governorate} discountCode={appliedCode} quote={quote} onChange={setCheckoutPayment} disabled={submit.isPending || uncertain || restarting}/></div>
+      </div><p className="commerce-delivery-policy">{engravingOnly ? 'Item handoff and return arrangements are confirmed separately with the store.' : Number.isSafeInteger(totals?.shippingPiastres) ? 'Delivery is included in the confirmed order total.' : customer.governorate ? 'Delivery is confirmed separately until the store activates fixed rates.' : 'Choose your governorate to calculate the delivery total.'}</p>
+      {!engravingOnly && <DeliveryPreference hasDestination={Boolean(customer.governorate)} choices={choices} value={delivery} onChange={setDeliveryDraft} disabled={!customer.governorate || quote.isFetching} loading={Boolean(customer.governorate && quote.isFetching)}/>}
+      <fieldset className="commerce-payment"><legend>Payment</legend><label><input type="radio" name="payment" value="cod" disabled={submit.isPending} checked={paymentMethod === 'cod'} onChange={() => { methodChosen.current = true; setPaymentMethod('cod'); }} />{engravingOnly ? 'COD on agreed return / handoff' : 'Cash on Delivery'}</label><label><input type="radio" name="payment" value="instapay" checked={paymentMethod === 'instapay'} onChange={() => { methodChosen.current = true; setPaymentMethod('instapay'); }} />{engravingOnly ? 'InstaPay' : hasEngraving || cart.items.some(item => item.kind === 'gift_box_v2') ? 'InstaPay' : 'InstaPay \u2014 full payment'}</label>
+        <div hidden={paymentMethod !== 'instapay'}><CheckoutInstaPay onCheckStatus={checkPaymentStatus} recovery={paymentRecovery.data} onRestart={restartCheckout} active={paymentMethod === 'instapay'} key={`${session.ownerKey}:${checkoutSession(checkoutOwner).key}`} owner={session.ownerKey} checkoutOwner={checkoutOwner} checkoutKey={checkoutSession(checkoutOwner).key} governorate={customer.governorate} delivery={delivery} discountCode={appliedCode} quote={quote} onChange={setCheckoutPayment} disabled={submit.isPending || uncertain || restarting}/></div>
       </fieldset></fieldset></section>
       <aside className="commerce-summary"><h2>Your Order</h2>{cart.items.map(item => <CheckoutLine key={`${session.ownerKey}:${item.id}`} item={item} owner={session.ownerKey}/>)}
         {!engravingOnly && <details className="commerce-discount"><summary>Have a discount code?<ChevronDown size={18} aria-hidden="true"/></summary><label className="commerce-field">Discount code<input value={discountCode} maxLength={40} disabled={submit.isPending || uncertain || restarting} onChange={(event) => setDiscountCode(event.target.value)} /></label><button className="button button-secondary" type="button" disabled={uncertain || quote.isFetching || submit.isPending} onClick={() => setAppliedCode(discountCode.trim())}>Apply code</button>{appliedCode && <button type="button" className="button button-secondary" disabled={uncertain || submit.isPending} onClick={() => { setAppliedCode(''); setDiscountCode(''); }}>Remove code</button>}</details>}

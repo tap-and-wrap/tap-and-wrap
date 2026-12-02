@@ -1,7 +1,8 @@
+import { withdrawnIdentity } from './commercial-collection.js';
 import { productPersonalizationIssues } from '../../../shared/product-personalization.mjs';
 // Shared publication/inventory rules. No cart, checkout, or database mutation here.
 export function displayProductFilter() {
-  return { visibility: 'public', status: { $in: ['draft', 'ready', 'hold'] } };
+  return { visibility: 'public', externalCatalogId: { $ne: withdrawnIdentity }, status: { $in: ['draft', 'ready', 'hold'] } };
 }
 
 export function approvedProductPriceFilter() {
@@ -11,6 +12,7 @@ export function approvedProductPriceFilter() {
 export function publicProductFilter() {
   return {
     visibility: 'public',
+    externalCatalogId: { $ne: withdrawnIdentity },
     pricePiastres: { $gt: 0 },
     'purchaseSetup.options': { $ne: 'unresolved' },
     $or: [{ 'inventory.approved': true }, { 'variants.0': { $exists: true } }],

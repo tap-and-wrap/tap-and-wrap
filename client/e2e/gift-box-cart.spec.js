@@ -5,18 +5,20 @@ import { giftBoxFixture, beginGiftBox } from './gift-box-fixtures.js';
 import { prepareGiftBoxCartPayload, prepareGiftBoxCommerceConfiguration } from '../src/gift-box/commerce-payload.mjs';
 
 const message = 'Private fixture message <b>shown as text</b> 🌹';
-const giftLine = () => ({ id: '10000000-0000-4000-8000-000000000001', kind: 'gift_box_v2', name: 'Gift Box',
+const giftLine = (cardMessage = message) => ({ id: '10000000-0000-4000-8000-000000000001', kind: 'gift_box_v2', name: 'Gift Box',
   quantity: 1, valid: true, unitPricePiastres: 96000, lineTotalPiastres: 96000,
   giftBox: { box: { componentId: 'box-2', displayName: 'Fixture Box Two' },
     items: [{ componentId: 'rose-red', category: 'flower', displayName: 'Fixture Red Rose', quantity: 3 },
       { componentId: 'plush-1', category: 'plush', displayName: 'Fixture Plush One', quantity: 1 },
       { componentId: 'chocolate-1', category: 'chocolate', displayName: 'Fixture Chocolate One', quantity: 2 }],
     ribbon: { componentId: 'ribbon-navy', displayName: 'Fixture Navy Ribbon', colorHex: '#203356' },
-    giftCard: { selected: true, message }, artwork: { status: 'unavailable' } } });
+    giftCard: { selected: true, message: cardMessage }, artwork: { status: 'unavailable' } } });
 const mixedCart = () => ({ items: [...cartWithProduct().items, giftLine()], subtotalPiastres: commerceProduct.pricePiastres + 96000, quantity: 2 });
 const errors = new WeakMap();
 test.beforeEach(({ page }) => { const collected = []; errors.set(page, collected); page.on('pageerror', error => collected.push(error.message)); });
 test.afterEach(({ page }) => expect(errors.get(page)).toEqual([]));
+
+const giftCardValue = gift => gift.locator('dt').filter({ hasText: /^Gift card$/ }).locator('+ dd');
 
 for (const width of [320, 390, 768, 1440]) test(`mixed cart presents one configured gift and protects its message at ${width}px`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 1000 });
@@ -25,15 +27,22 @@ for (const width of [320, 390, 768, 1440]) test(`mixed cart presents one configu
   const gift = page.getByRole('article', { name: 'Gift Box', exact: true });
   await expect(gift.getByRole('heading', { name: 'Gift Box' })).toBeVisible();
   await expect(page.getByRole('heading', { name: commerceProduct.name, exact: true })).toBeVisible();
-  await gift.getByText('View Design Details', {exact:true}).click();
-  for (const text of ['Fixture Box Two', 'Fixture Red Rose × 3', 'Fixture Plush One × 1', 'Fixture Chocolate One × 2', 'Fixture Navy Ribbon', 'Selected']) await expect(gift.getByText(text, { exact: true })).toBeVisible();
-  await expect(gift.getByText(message, { exact: true })).toBeVisible();
+  const disclosure = gift.getByRole('button', { name: 'View Design Details', exact: true });
+  await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+  await expect(gift.getByText(message, { exact: true })).toBeHidden();
+  await disclosure.click();
+  for (const text of ['Fixture Box Two', 'Fixture Red Rose × 3', 'Fixture Plush One × 1', 'Fixture Chocolate One × 2', 'Fixture Navy Ribbon']) await expect(gift.getByText(text, { exact: true })).toBeVisible();
+  await expect(giftCardValue(gift)).toBeVisible();
+  await expect(giftCardValue(gift)).toHaveText(message);
   await expect(gift.locator('b')).toHaveCount(0);
-  await gift.getByRole('button',{name:'Hide details'}).click();
+  const hideDetails = gift.getByRole('button', { name: 'Hide details', exact: true });
+  await expect(hideDetails).toHaveAttribute('aria-expanded', 'true');
+  await hideDetails.click();
   await expect(gift.getByText(message, { exact: true })).toBeHidden();
   await expect(gift.getByText('Gift box preview unavailable', { exact: true })).toHaveCount(0);
   await expect(gift.locator('img')).toHaveCount(1);
   await expect(gift.locator('output')).toHaveText('1');
+  await expect(gift.locator('.cart-v2-total')).toContainText('EGP 960.00');
   await expect(page.getByRole('link', { name: 'Proceed to Checkout', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Checkout unavailable', exact: true })).toBeDisabled();
   await expect(gift.getByText('View Design Details')).toBeVisible();
@@ -41,6 +50,17 @@ for (const width of [320, 390, 768, 1440]) test(`mixed cart presents one configu
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: info.outputPath(`mixed-cart-${width}.png`), fullPage: true });
+});
+
+test('a selected Gift Card with no message remains visible in the priced cart line', async ({ page }) => {
+  const cart = mixedCart();
+  cart.items = [...cartWithProduct().items, giftLine('')];
+  await mockCommerce(page, { cart, checkoutEnabled: false });
+  await page.goto('/cart');
+  const gift = page.getByRole('article', { name: 'Gift Box', exact: true });
+  await gift.getByRole('button', { name: 'View Design Details', exact: true }).click();
+  await expect(giftCardValue(gift)).toHaveText('Blank card');
+  await expect(gift.locator('.cart-v2-total')).toContainText('EGP 960.00');
 });
 
 test('gift quantity and removal use existing cart operations while the ordinary product remains intact', async ({ page }) => {

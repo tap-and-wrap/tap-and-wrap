@@ -31,7 +31,7 @@ function customization(value) {
 }
 function state(value) { return pick(value, ['fulfillmentState', 'paymentState']); }
 function personalizationDefinitions(value) {
-  return (Array.isArray(value) ? value : []).slice(0, 20).filter(field => field && typeof field.key === 'string' && /^[a-z][a-z0-9_-]{0,49}$/.test(field.key)
+  return (Array.isArray(value) ? value : []).slice(0, 32).filter(field => field && typeof field.key === 'string' && /^[a-z][a-z0-9_-]{0,49}$/.test(field.key)
     && typeof field.label === 'string' && field.label.length <= 160 && ['image', 'short_text', 'long_text', 'select'].includes(field.type)).map(field => pick(field, ['key', 'label', 'type', 'photoSlot', 'instructions']));
 }
 function giftBox(value, { admin }) {
@@ -105,6 +105,8 @@ function orderLine(line, { admin }) {
   if (line.kind === 'gift_box_v2') return { ...pick(line, ['kind', 'name', 'quantity', 'unitPricePiastres', 'lineTotalPiastres']), giftBox: giftBox(line.giftBox, { admin }) };
   if (line.kind !== undefined && line.kind !== 'product') return { kind: 'unsupported', name: 'Order item details unavailable' };
   return { kind: 'product', ...pick(line, ['productId', 'name', 'slug', 'variantKey', 'variantLabel', 'sku', 'description', 'categoryId', 'subcategoryId', 'mainImageUrl', 'quantity', 'unitPricePiastres', 'lineTotalPiastres']),
+    ...(Array.isArray(line.addOnItems) ? { baseUnitPricePiastres: line.baseUnitPricePiastres, addOnItems: line.addOnItems.map(extra =>
+      pick(extra, ['kind', 'id', 'name', 'variantKey', 'variantLabel', 'quantityPerBox', 'quantity', 'unitPricePiastres'])) } : {}),
     ...(line.photoPurchase ? { photoPurchase: pick(line.photoPurchase, ['contractVersion','mode','configurationVersion','collectionKey','slots']) } : {}), personalization: configuredValues(line.personalization), personalizationDefinitions: personalizationDefinitions(line.personalizationDefinitions), customization: customization(line.customization), ...(line.productEngraving ? { productEngraving: productEngravingSummary(line.productEngraving) } : {}) };
 }
 export function presentOrderHistory(history = [], { admin = false } = {}) {
@@ -128,6 +130,7 @@ export function presentOrder(order, { admin = false } = {}) {
   return { id: String(order._id), _id: String(order._id), orderNumber: order.orderNumber,
     ...(order.checkoutPayment ? { checkoutPayment: { reference: order.checkoutPayment.reference, destination: order.checkoutPayment.destination, amountPiastres: order.checkoutPayment.amountPiastres, ...(admin ? { senderName: order.checkoutPayment.senderName } : {}) } } : {}),
     customer: pick(order.customer, ['name', 'email', 'phone', 'governorate', 'address', 'addressVersion', 'city', 'street', 'building', 'floor', 'apartment', 'notes']),
+    ...(order.delivery ? { delivery: { ...pick(order.delivery, ['method', 'date']), state: order.deliveryConfirmedAt ? 'confirmed' : 'requested' } } : {}),
     lines: (order.lines || []).map(line => orderLine(line, { admin })),
     ...(order.paymentPolicyVersion ? { paymentPolicyVersion: order.paymentPolicyVersion } : {}),
     ...(order.engravingPaymentPolicy ? { engravingPaymentPolicy: order.engravingPaymentPolicy } : {}),
@@ -148,7 +151,7 @@ export function presentOrder(order, { admin = false } = {}) {
   };
 }
 export function presentOrderSummary(order, { admin = false } = {}) {
-  return { ...pick(order, ['orderNumber', 'paymentMethod', 'paymentState', 'fulfillmentState', 'createdAt', 'updatedAt', 'revision']),
+  return { ...(order.delivery ? { delivery: { ...pick(order.delivery, ['method', 'date']), state: order.deliveryConfirmedAt ? 'confirmed' : 'requested' } } : {}), ...pick(order, ['orderNumber', 'paymentMethod', 'paymentState', 'fulfillmentState', 'createdAt', 'updatedAt', 'revision']),
     accountingVersion: order.accountingVersion || 0, financialSummary: pick(order.financialSummary, ['collectedPiastres', 'refundedPiastres', 'outstandingPiastres', 'unresolvedCharges', 'refundReviewRequired']), followUpDueAt: order.followUpDueAt,
     id: String(order._id), _id: String(order._id), totals: pick(order.totals, ['subtotalPiastres', 'discountPiastres', 'shippingPiastres', 'totalPiastres']),
     ...(admin ? { customer: pick(order.customer, ['name', 'governorate']), itemTypes: orderItemTypes(order), serviceStages: [...new Set((order.engraving?.items || []).map(item => item.stage))], actionRequired: orderActionLabel(order) } : {}) };

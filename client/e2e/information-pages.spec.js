@@ -20,8 +20,11 @@ for(const width of [320,390,768,1024,1440])test(`information pages remain center
       await expect(page.locator('main')).not.toContainText(/Development Preview|Under Development|Coming Soon/i);
       const footer = page.getByRole('contentinfo');
       const information = footer.getByRole('navigation', { name: 'Information', exact: true });
-      await expect(information.getByRole('link')).toHaveCount(5);
-      for (const target of ['privacy-policy', 'refund-policy', 'shipping-policy', 'terms-of-service', 'contact']) await expect(information.getByRole('link', { name: fixedPages[target].title, exact: true })).toHaveAttribute('href', `/${target}`);
+      const destinations = [['Track an order', '/track-order'], ['Frequently asked questions', '/contact#questions'],
+        ['Personalized gifts', '/customize'], ['About Tap & Wrap', '/about'],
+        ...['privacy-policy', 'refund-policy', 'shipping-policy', 'terms-of-service', 'contact'].map(target => [fixedPages[target].title, '/' + target])];
+      await expect(information.getByRole('link')).toHaveText(destinations.map(([name]) => name));
+      for (const [name, href] of destinations) await expect(information.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
     }
     await page.screenshot({ path: `test-results/batch6-policy-${width}.png`, fullPage: true });
   expect(errors).toEqual([]);

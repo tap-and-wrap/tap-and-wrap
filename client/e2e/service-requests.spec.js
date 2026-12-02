@@ -44,14 +44,14 @@ async function fixture(page, { role, empty = false, initial, loseFirst = false, 
 async function contact(page) { await page.getByLabel('Your name', { exact: true }).fill('Isolated Customer'); await page.getByLabel('Egyptian WhatsApp number').fill('01012345678'); }
 async function gift(page) { await page.getByLabel('Occasion', { exact: true }).fill('Birthday'); await page.getByLabel('Desired contents').fill('A bespoke gift based on my instructions'); await contact(page); }
 
-test('merchant configures engraving eligibility and human options without a template or base-price approval', async ({ page }) => {
+test('merchant saves ordinary gift configuration with retired product engraving controls absent', async ({ page }) => {
   const data = await mockCatalog(page, { role: 'admin' }); await page.goto(`/admin/products/${adminProduct._id}/edit`);
-  await page.getByLabel('Offer this product for engraving quotations').check();
-  await page.getByRole('textbox', { name: /^Approved fonts/ }).fill('Owner font\nSecond owner font');
-  await page.getByRole('textbox', { name: /^Approved engraving placements/ }).fill('Front');
+  await expect(page.getByLabel('Offer this product for engraving quotations')).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: /^Approved (fonts|engraving placements)/ })).toHaveCount(0);
+  await page.getByLabel('Short description', { exact:true }).fill('An isolated gift arrangement.');
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect.poll(() => data.saves.length).toBe(1);
-  expect(data.saves[0].payload.engravingRequest).toEqual({ enabled: true, fonts: ['Owner font', 'Second owner font'], placements: ['Front'], materials: [], maxTextLength: 120 });
+  expect(data.saves[0].payload).toEqual({ expectedRevision:adminProduct.revision, shortDescription:'An isolated gift arrangement.' });
 });
 
 test('gift requests work without templates, products or components, with no account or upfront payment on mobile', async ({ page }) => {

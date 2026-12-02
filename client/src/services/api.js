@@ -6,6 +6,14 @@ export const api = axios.create({
   timeout: 15000,
 });
 
+export async function readPublicStartup(path, params, signal) {
+  if (typeof window === 'undefined' || !window.__twTakePublicRead) return;
+  const url = new URL(api.getUri({ url: path, params }), window.location.origin);
+  const result = await window.__twTakePublicRead(url.href, signal);
+  signal?.throwIfAborted();
+  return result;
+}
+
 let csrfToken = null;
 let csrfRequest = null;
 let lifecycle = { generation: () => 0, unauthorized: () => {} };

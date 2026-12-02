@@ -210,7 +210,7 @@ test('manual engraving Design stores private reference images against a request,
 test('duplicate upload definitions fail before signing or transferring any file', async ({ page }) => {
   const fixture = await mockCommerce(page);
   await page.goto('/shop');
-  await expect(page.getByRole('heading', { level: 1, name: 'Shop' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Signature Boxes' })).toBeVisible();
   const failure = await page.evaluate(async () => {
     const { uploadConfiguredFields } = await import('/src/commerce/api.js');
     try { await uploadConfiguredFields({ artwork: [new File(['fixture'], 'fixture.png', { type: 'image/png' })] }, [{ key: 'artwork', type: 'image' }, { key: 'artwork', type: 'image' }], { productId: '710000000000000000000001' }, []); }

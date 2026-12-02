@@ -1,44 +1,70 @@
 import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight } from 'lucide-react';
-import { FeaturedCategories, BestSellerProducts } from '../components/HomeCatalog.jsx';
-import { ApprovedFaq, DeveloperHeroMedia, ReviewMarquee } from '../components/PublicContent.jsx';
-import ServiceFilm from '../components/ServiceFilm.jsx';
-import BrandIconMarquee from '../components/BrandIconMarquee.jsx';
+import { useState } from 'react';
+import { budgets, storefrontDefaults } from '../../../shared/gifting.mjs';
+import { Departments, SignatureGrid, useSignatureSelection } from '../components/HomeCatalog.jsx';
 import RibbonOpening from '../components/RibbonOpening.jsx';
-import HomeMotion from '../components/HomeMotion.jsx';
 import { approvedFaqFallback } from '../content/final-faq.js';
+import { ApprovedFaq, useSiteContent } from '../components/PublicContent.jsx';
+import TestimonialCard from '../components/TestimonialCard.jsx';
+import CatalogImage from '../components/CatalogImage.jsx';
+import OccasionTiles from '../components/OccasionTiles.jsx';
+import ServiceFilm from '../components/ServiceFilm.jsx';
 import { ownerFeaturedReviews } from '../content/owner-confirmed-reviews.js';
+import { listOccasions } from '../services/catalog.js';
 import '../home-media.css';
+import '../components/HomeCatalog.css';
 
+const homeQuestions = [
+  'How do I place an order?', 'Which payment methods do you accept?',
+  'When will I hear from Tap & Wrap after placing an order?', 'How do I submit my InstaPay screenshot?',
+  'Is shipping included in the product price?', 'How do I pay the delivery fee?', 'How long does delivery take?', 'Where do you deliver?',
+  'How does Build Your Gift Box work?', 'How do Gift Box stickers and photo prints work?', 'How do I add my personal photos?', 'What can I personalize or laser engrave?',
+];
+function HeroPicture({content, fallback, pending, sitePending}) {
+  const [failed,setFailed] = useState(0);
+  const local = '/media/tap-wrap-gift-box-poster.webp';
+  const managed = !failed && (content.desktopHeroUrl || content.mobileHeroUrl);
+  const photographed = !managed && !sitePending && failed < 2 && fallback?.mainImageUrl;
+  if (!managed && !photographed && pending && !failed) return <div className="studio-hero-picture" aria-hidden="true"/>;
+  const src = managed || photographed || local;
+  return <picture className="studio-hero-picture">
+    {managed && content.mobileHeroUrl && <source media="(max-width: 700px)" srcSet={content.mobileHeroUrl}/>}
+    <CatalogImage responsive={photographed ? fallback.mainImageResponsive : null} sizes="(min-width: 1100px) 58vw, 100vw" width="840" height="760" src={src}
+      alt={managed ? content.heroAlt || '' : ''} fetchPriority="high" loading="eager" onError={() => setFailed(managed ? 1 : 2)}/>
+  </picture>;
+}
+function ServiceFeature({title, path, media, children, action}) {
+  return <article className="home-service-card">
+    <ServiceFilm src={'/media/tap-wrap-' + media + '.mp4'} poster={'/media/tap-wrap-' + media + '-poster.webp'} title={title}/>
+    <Link className="home-service-detail" to={path}><h2>{title}</h2><p>{children}</p><span>{action}<ArrowUpRight aria-hidden="true" size={18}/></span></Link>
+  </article>;
+}
 export default function HomePage() {
-  const reviews = ownerFeaturedReviews;
-  const homeQuestions = [
-    'How do I place an order?', 'Which payment methods do you accept?',
-    'When will I hear from Tap & Wrap after placing an order?', 'How do I submit my InstaPay screenshot?',
-    'Is shipping included in the product price?', 'How do I pay the delivery fee?',
-    'How long does delivery take?', 'Where do you deliver?',
-    'How does Build Your Gift Box work?', 'How do Gift Box stickers and photo prints work?',
-    'How do I add my personal photos?', 'What can I personalize or laser engrave?',
-  ];
-  const faq = homeQuestions.map(question => approvedFaqFallback.find(entry => entry.question === question)).filter(Boolean);
-  return <><RibbonOpening/><HomeMotion/><main className="home-page">
-    <section className="hero home-media-hero" aria-labelledby="home-hero-heading">
-      <DeveloperHeroMedia />
-      <div className="home-hero-content">
-        <p className="eyebrow">THOUGHTFUL GIFTS, MADE PERSONAL</p>
-        <h1 id="home-hero-heading">Make their heart <em>flutter.</em></h1>
-        <p className="home-hero-subtitle">Thoughtful gifts, made personal.</p>
-        <div className="button-group"><Link to="/shop" className="button button-dark">Shop Gifts</Link><Link to="/customize" className="button button-outline">Customize Yours</Link></div>
-      </div>
+  const site = useSiteContent();
+  const content = {...storefrontDefaults,...site.data?.storefront};
+  const selection = useSignatureSelection();
+  const occasions = useQuery({queryKey:['catalog','occasions'],queryFn:({signal}) => listOccasions(signal)});
+  const heroProduct = selection.data?.find(item => item.mainImageUrl && item.priceApproved) || selection.data?.find(item => item.mainImageUrl);
+  return <main className="home-page studio"><RibbonOpening/>
+    <section className="studio-hero" aria-labelledby="home-hero-heading"><div className="studio-hero-copy">
+      <h1 id="home-hero-heading">{content.headline}</h1><p>{content.introduction}</p>
+      <div className="studio-actions"><Link className="button button-dark" to="/shop?collection=signature">Shop Signature Boxes</Link><Link className="button button-outline" to="/customize/gift-box">Build Your Own</Link></div>
+      <small>Personalization available · Order tracking</small>
+    </div><HeroPicture key={[content.mobileHeroUrl,content.desktopHeroUrl,heroProduct?.mainImageUrl].join('|')} content={content} fallback={heroProduct} pending={site.isPending || selection.isPending} sitePending={site.isPending}/></section>
+    <section className="studio-section" id="occasions" aria-label="Find gifts">{(occasions.isPending || occasions.isError || occasions.data?.occasions.length > 0) && <h2 id="occasion-heading">Shop by occasion</h2>}
+      {occasions.isError ? <p role="alert">Occasions could not be loaded. <button onClick={() => occasions.refetch()}>Try again</button></p> : occasions.isPending ? <p role="status">Loading occasions…</p> : <OccasionTiles items={occasions.data.occasions}/>}
+      <nav className="studio-chips" aria-label="Shop by budget">{budgets.map(({label,minPrice,maxPrice}) => <Link key={label} to={'/shop?' + new URLSearchParams({collection:'all',...(minPrice && {minPrice}),...(maxPrice && {maxPrice})})}>{label}</Link>)}</nav>
     </section>
-    <BrandIconMarquee />
-    <section className="section" aria-labelledby="home-categories-heading"><div className="section-heading"><p className="eyebrow">BROWSE WITH LOVE</p><h2 id="home-categories-heading">Shop by Category</h2></div><FeaturedCategories /></section>
-    <section className="section" aria-labelledby="home-featured-heading"><div className="section-heading"><p className="eyebrow">HANDPICKED FOR YOU</p><h2 id="home-featured-heading">Featured Gifts</h2><p>Thoughtful picks from our collection.</p></div><BestSellerProducts /><div className="home-section-footer"><Link className="button button-dark home-shop-all" to="/shop">Shop All</Link></div></section>
-    <section className="section service-section" aria-labelledby="home-personal-heading"><div className="section-heading"><p className="eyebrow">MAKE IT YOURS</p><h2 id="home-personal-heading">A gift as unique as them</h2></div><div className="service-grid home-service-grid">
-      <article className="home-service-card"><ServiceFilm src="/media/tap-wrap-gift-box.mp4" poster="/media/tap-wrap-gift-box-poster.webp" title="Build Your Gift Box" /><Link className="home-service-detail" to="/customize/gift-box"><h3>Build Your Gift Box</h3><p>Choose the pieces that make someone smile.</p><span>Explore Gift Boxes <ArrowUpRight aria-hidden="true" size={20}/></span></Link></article>
-      <article className="home-service-card"><ServiceFilm src="/media/tap-wrap-laser-engraving.mp4" poster="/media/tap-wrap-laser-engraving-poster.webp" title="Laser Engraving" /><Link className="home-service-detail" to="/customize/laser-engraving"><h3>Laser Engraving</h3><p>Add a personal mark to an unforgettable gift.</p><span>Explore Engraving <ArrowUpRight aria-hidden="true" size={20}/></span></Link></article>
-    </div></section>
-    {reviews.length > 0 && <section className="section home-reviews-section" aria-labelledby="home-reviews-heading"><div className="section-heading"><p className="eyebrow">KIND WORDS</p><h2 id="home-reviews-heading">What Our Customers Say</h2></div><div className="home-named-review-carousel"><ReviewMarquee reviews={reviews}/></div><div className="home-section-footer"><Link className="button button-outline" to="/reviews">All Customer Reviews</Link></div></section>}
-    {faq.length > 0 && <section className="section faq-section" aria-labelledby="home-faq-heading"><div className="section-heading"><p className="eyebrow">ANY QUESTIONS?</p><h2 id="home-faq-heading">Frequently Asked Questions</h2></div><ApprovedFaq entries={faq} categorized/><div className="home-section-footer"><Link className="button button-outline" to="/contact#questions">All questions and support</Link></div></section>}
-  </main></>;
+    <section className="studio-section" aria-labelledby="signature-heading"><div className="studio-heading"><h2 id="signature-heading">Signature boxes</h2><Link to="/shop?collection=signature">Explore the collection ↗</Link></div><SignatureGrid query={selection}/></section>
+    <section className="studio-services" aria-label="Personalized gifting">
+      <ServiceFeature title="Build Your Gift Box" path="/customize/gift-box" media="gift-box" action="Start your box">Choose your box. Fill it with gifts. Make it personal.</ServiceFeature>
+      <ServiceFeature title="Laser Engraving" path="/customize/laser-engraving" media="laser-engraving" action="Explore engraving">Add a name, date or message to an item of your own.</ServiceFeature>
+    </section>
+    <section className="studio-section" aria-labelledby="additional-heading"><div className="studio-heading"><h2 id="additional-heading">More gifts to discover</h2><Link to="/shop?collection=other">Shop Other Gifts ↗</Link></div><Departments/></section>
+    <section className="studio-section studio-reviews" aria-labelledby="home-reviews-heading"><div className="studio-heading"><div><h2 id="home-reviews-heading">What our customers say</h2><p>{content.reviewStatistic}</p></div><Link to="/reviews">All Customer Reviews</Link></div>
+      <div className="studio-quotes" tabIndex={0} aria-label="Customer testimonials">{ownerFeaturedReviews.map(item => <TestimonialCard key={item.id} review={item}/>)}</div></section>
+    <section className="studio-section studio-help"><h2>Delivery, payment &amp; help</h2><p>{content.information}</p><nav className="department-links" aria-label="Help with your order"><Link to="/shipping-policy">Delivery information</Link><Link to="/contact#questions">Payment &amp; FAQs</Link><Link to="/track-order">Track an order</Link></nav><ApprovedFaq entries={approvedFaqFallback.filter(entry => homeQuestions.includes(entry.question))} categorized/></section>
+  </main>;
 }

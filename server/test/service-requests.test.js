@@ -71,11 +71,12 @@ test('components require explicit service eligibility; unapproved imported amoun
     await ComponentOption.updateOne({ _id: pack._id }, { $set: patch }); await assert.rejects(create(input({ components: [{ componentId: String(pack._id), quantity: 1 }] })));
   }
 });
-test('unpriced engraving products use only approved choices and reject fabricated fonts or missing selected variants', async () => {
+test('catalogue engraving requests are retired even when a legacy product advertises approved choices', async () => {
   const details = { productId: String(product._id), engravingType: 'text', engravingText: 'Name', font: 'Owner approved font', placement: 'Front', quantity: 1 };
-  const record = await create(input({ service: 'laser_engraving', details })); assert.equal(record.estimate.baseUnitPiastres, null);
-  await assert.rejects(create(input({ service: 'laser_engraving', details: { ...details, font: 'Invented font' } })));
-  await Product.updateOne({ _id: product._id }, { $set: { visibility: 'withdrawn' } }); await assert.rejects(create(input({ service: 'laser_engraving', details })));
+  await assert.rejects(create(input({ service: 'laser_engraving', details })), { code: 'PRODUCT_ENGRAVING_RETIRED' });
+  assert.equal(await ServiceRequest.countDocuments(), 0);
+  const independent = await create(input({ service: 'laser_engraving', details: { engravingType: 'text', engravingText: 'Name', productReference: 'My item' } }));
+  assert.equal(independent.estimate.baseUnitPiastres, null);
 });
 test('private request images are request-key/guest-bound, retained once and inaccessible to another guest', async () => {
   const body = input(), uploadId = await reference(body.requestKey); body.uploadIds = [uploadId];
@@ -121,7 +122,8 @@ test('new bespoke COD needs no extra authorization and still requires actual col
   assert.equal((await settle(converted.orderId, 15000, { method: 'cod' })).paymentState, 'paid');
 });
 test('request HTTP endpoints protect private data, mutations, images and quote acceptance while options work with zero templates', async () => {
-  const options = await fetch(`${base}/commerce/service-requests/options/laser_engraving`); assert.equal(options.status, 200); const data = (await options.json()).data; assert.equal(data.products.length, 1); assert.equal(data.products[0].basePricePiastres, null);
+  const options = await fetch(`${base}/commerce/service-requests/options/laser_engraving`); assert.equal(options.status, 200); const data = (await options.json()).data;
+  assert.equal(data.intakeEnabled, true); assert.deepEqual(data.products, []); assert.deepEqual(data.templates, []);
   const record = await create(); assert.equal((await fetch(`${base}/admin/commerce/service-requests/${record._id}`)).status, 401);
   const path = `${base}/admin/commerce/service-requests/${record._id}/action`, body = JSON.stringify({ revision: 0, action: 'review', reason: 'Actual review' });
   assert.equal((await fetch(path, { method: 'POST', headers: { ...headers, 'x-csrf-token': 'invalid' }, body })).status, 403);
@@ -163,21 +165,25 @@ test('usable optional email queues supporting copies without sending or attachin
   assert.match(orderCopy.text, /Accepted quotation total: EGP 150.00/); assert.match(orderCopy.text, /No website return visit is required/); assert.doesNotMatch(orderCopy.text, /Review the secure order page/);
 });
 
-test('conversion requires a real delivery address and rechecks withdrawn engraving options and new variants', async () => {
-  await Product.updateOne({ _id: product._id }, { $set: { 'inventory.approved': true, 'inventory.quantity': 2 } });
-  const record = await create(input({ service: 'laser_engraving', details: { productId: String(product._id), engravingType: 'text', engravingText: 'Alice', font: 'Owner approved font', placement: 'Front' } }));
-  await accepted(record);
-  await assert.rejects(action(record, 'convert', { delivery: undefined }), /delivery address/);
-  await Product.updateOne({ _id: product._id }, { $set: { 'engravingRequest.fonts': ['Replacement font'] } });
-  await assert.rejects(action(record, 'convert'), /options changed/);
-  await Product.updateOne({ _id: product._id }, { $set: { 'engravingRequest.fonts': ['Owner approved font'], variants: [{ key: 'new-option', attributes: [{ name: 'Size', value: 'Small' }], inventory: { mode: 'tracked', quantity: 2, approved: true, available: true } }] } });
-  await assert.rejects(action(record, 'convert'), /variants changed/);
-  assert.equal(await Order.countDocuments(), 0);
-  await Product.updateOne({ _id: product._id }, { $set: { variants: [] } });
-  const converted = await action(record, 'convert');
+test('conversion requires a real address and rejects previously accepted catalogue engraving requests', async () => {
+  const ordinary = await create();
+  await accepted(ordinary);
+  await assert.rejects(action(ordinary, 'convert', { delivery: undefined }), /delivery address/);
+  const converted = await action(ordinary, 'convert');
   assert.equal((await Order.findById(converted.orderId)).customer.address, '10 Isolated Delivery Street');
-  assert.equal((await Product.findById(product._id)).inventory.quantity, 1);
+
+  const historical = await ServiceRequest.create({
+    reference: 'TW-000000000001', owner, requestKey: randomUUID(), requestHash: 'historical-fixture',
+    service: 'laser_engraving', customer, details: { productId: String(product._id), quantity: 1 },
+    productSnapshot: { id: String(product._id), name: product.name, variantKey: null },
+    estimate: { baseUnitPiastres: null }, state: 'accepted', followUpDueAt: new Date(),
+  });
+  await assert.rejects(action(historical, 'convert'), { code: 'PRODUCT_ENGRAVING_RETIRED' });
+  assert.equal(await Order.countDocuments(), 1);
+  assert.equal((await Product.findById(product._id)).inventory.quantity, 10);
+  assert.equal((await ServiceRequest.findById(historical._id)).state, 'accepted');
 });
+
 
 test('admin request pricing approval is independent, normalizes zero to pending and never approves placeholder stock', async () => {
   const path = `${base}/admin/commerce/components/${pack._id}`;

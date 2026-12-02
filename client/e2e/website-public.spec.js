@@ -28,19 +28,17 @@ test('homepage orders actual sections and displays only approved fixture content
   await respond(page, '/public/site-content', content);
   await respond(page, '/public/bundles', { bundles: [{ id: 'bundle-fixture', name: 'Isolated Bundle', description: 'Approved fixture only.', discountKind: 'fixed', discountValue: 100, products: [{ ...cards[0], bundleQuantity: 2 }] }] });
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Make their heart flutter.');
-  await expect(page.locator('.home-product-grid > article')).toHaveCount(8);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Gifts they'll remember, wrapped by hand.");
+  await expect(page.locator('.signature-grid > article')).toHaveCount(4);
   const headings = await page.locator('main h2').allTextContents();
-  expect(headings).toEqual(['Shop by Category', 'Featured Gifts', 'A gift as unique as them', 'What Our Customers Say', 'Frequently Asked Questions']);
-  await expect(page.locator('.review-marquee-group').first().locator('figure')).toHaveCount(12);
+  expect(headings).toEqual(['Shop by occasion','Signature boxes','Build Your Gift Box','Laser Engraving','More gifts to discover','What our customers say','Delivery, payment & help']);
+  await expect(page.locator('.studio-quotes').locator('figure')).toHaveCount(12);
   await expect(page.getByText('Approved review fixture only.')).toHaveCount(0);
   await expect(page.getByText('Is this a real merchant claim?')).toHaveCount(0);
   await page.getByRole('button', { name: 'How do I place an order?' }).click();
   await expect(page.getByText(/Gift Boxes and standalone engraving can share one cart and one order/)).toBeVisible();
   await expect(page.locator('.home-service-media video')).toHaveCount(2);
-  await expect(page.locator('.hero-film video, .hero-film img.hero-film-poster')).toHaveCount(1);
-  if (await page.locator('.hero-film video').count()) await expect(page.getByRole('button', { name: /Play hero video|Pause hero video/ })).toBeVisible();
-  else await expect(page.locator('.hero-film')).toContainText('The film is unavailable.');
+  await expect(page.locator('.studio-hero-picture img')).toBeVisible();
 });
 
 test('all fixed pages render without backend content, with unique metadata and noindex', async ({ page }) => {
@@ -65,13 +63,13 @@ test('homepage fills unselected featured slots with real browsable catalog produ
   await mockCatalog(page);
   await page.route('**/api/v1/public/products?*', route => {
     const params = new URL(route.request().url()).searchParams;
-    const rows = params.get('bestSeller') === 'true' ? cards.slice(0, 3) : cards.slice(0, 20);
+    const rows = params.get('availability') === 'available' ? cards.slice(0, 3) : cards.slice(0, 20);
     return route.fulfill({ headers: apiHeaders, json: { ok: true, data: { products: rows, pagination: { page: 1, limit: rows.length, total: rows.length, pages: 1 } } } });
   });
   await page.goto('/');
   // The accepted starter fallback is four real products (HomeCatalog.jsx).
-  await expect(page.locator('.home-product-grid > article')).toHaveCount(4);
-  await expect(page.getByRole('heading', { level: 2, name: 'Featured Gifts' })).toBeVisible();
+  await expect(page.locator('.signature-grid > article')).toHaveCount(4);
+  await expect(page.getByRole('heading', { level: 2, name: 'Signature boxes' })).toBeVisible();
 });
 
 test('legacy approved text cannot replace fixed copy or execute HTML', async ({ page }) => {

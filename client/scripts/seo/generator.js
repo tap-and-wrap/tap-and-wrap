@@ -1,3 +1,4 @@
+import { productPrimaryImageSizes, publicPrimaryImageSet, seoGiftingFields } from '../../../shared/product-seo.mjs';
 import { fixedPages, contentPublicationApproved } from '../../../shared/storefront-content.mjs';
 import { productHref } from '../../../shared/product-paths.mjs';
 import { validateProductCompatibility } from '../../../shared/product-url-compatibility.mjs';
@@ -55,15 +56,21 @@ function sanitizeProduct(product, categories, mediaOrigins, verifiedMedia) {
   const category = categories.find((entry) => entry._id === String(product.category?._id) && !entry.parentId);
   if (!category) return null;
   const subcategory = product.subcategory ? categories.find((entry) => entry._id === String(product.subcategory._id) && entry.parentId === category._id) : null;
+  const mainImageUrl = publicImageUrl(product.mainImageUrl, mediaOrigins);
+  const media = verifiedMedia.get(mainImageUrl) || null;
+  const mainImageResponsive = publicPrimaryImageSet(product, mediaOrigins);
+  if (product.mainImageResponsive && (!mainImageResponsive || media && (media.width !== mainImageResponsive.width || media.height !== mainImageResponsive.height))) {
+    throw new Error('Invalid responsive primary image in the SEO export');
+  }
   if (product.subcategory && !subcategory) return null;
   return {
     routingVersion: typeof product.routingVersion === 'string' && product.routingVersion.length <= 256 ? product.routingVersion : null,
     routingAttestation: /^[a-f0-9]{64}$/.test(product.routingAttestation||'') ? product.routingAttestation : null,
     _id: String(product._id), name: cleanText(product.name, 160), slug: product.slug, publicPath: productHref(product), publicAliases: product.publicAliases || [], description: cleanText(product.description, 10_000), category, subcategory,
-    mainImageUrl: publicImageUrl(product.mainImageUrl, mediaOrigins), mediaVerified: Boolean(verifiedMedia.get(publicImageUrl(product.mainImageUrl, mediaOrigins))), media: verifiedMedia.get(publicImageUrl(product.mainImageUrl, mediaOrigins)) || null,
-    visibility: 'public', businessState: product.businessState,
+    mainImageUrl, mediaVerified: Boolean(media), media, ...(mainImageResponsive && { mainImageResponsive }),
+    ...seoGiftingFields(product), visibility: 'public', businessState: product.businessState,
     pricePiastres: Number.isSafeInteger(product.pricePiastres) && product.pricePiastres > 0 ? product.pricePiastres : null, priceApproved: Number.isSafeInteger(product.pricePiastres) && product.pricePiastres > 0, orderingAvailable: product.orderingAvailable === true,
-    compareAtPiastres: Number.isSafeInteger(product.compareAtPiastres) && product.compareAtPiastres > product.pricePiastres ? product.compareAtPiastres : null,
+    compareAtPiastres: null,
     inventoryMode: ['tracked', 'made_to_order'].includes(product.inventoryMode || product.inventory?.mode) ? product.inventoryMode || product.inventory.mode : null,
     variants: (product.variants || []).map((variant) => ({ pricePiastres: Number.isSafeInteger(variant.pricePiastres) && variant.pricePiastres > 0 ? variant.pricePiastres : null, orderingAvailable: variant.orderingAvailable === true, stockConfirmed: variant.stockConfirmed !== false, inventoryMode: ['tracked', 'made_to_order'].includes(variant.inventoryMode || variant.inventory?.mode) ? variant.inventoryMode || variant.inventory.mode : null })),
     updatedAt: validDate(product.updatedAt),
@@ -128,18 +135,47 @@ export function validateCatalog(catalog = {}, { now = new Date() } = {}) {
       productOwners.set(slug, product._id);
     }
   }
-  return { products, categories, checkoutEnabled: catalog.checkoutEnabled === true, mediaOrigins, report };
+  const usedOccasions = new Set(products.flatMap(product => product.occasionSlugs));
+  const occasions = Array.isArray(catalog.occasions) ? catalog.occasions.slice(0, 1000)
+    .filter(row => usedOccasions.has(row?.slug) && cleanText(row.name, 100))
+    .map(row => ({slug: row.slug, name: cleanText(row.name, 100)})) : [];
+  validateUniqueSlugs(occasions, 'occasion');
+  return { products, categories, occasions, checkoutEnabled: catalog.checkoutEnabled === true, mediaOrigins, report };
+}
+
+function productImage(product, size, loading) {
+  if (!product.mainImageUrl) return '';
+  const responsive = loading === 'eager' && product.mediaVerified && product.mainImageResponsive;
+  const srcset = responsive ? ` data-seo-primary-image srcset="${escapeHtml(responsive.sources.map(({ url, width }) => `${url} ${width}w`).join(', '))}" sizes="${productPrimaryImageSizes}"` : '';
+  return `<img src="${escapeHtml(product.mainImageUrl)}"${srcset} alt="${escapeHtml(product.name)}" width="${product.media?.width || size}" height="${product.media?.height || size}" loading="${loading}" decoding="async"${loading === 'eager' ? ' fetchpriority="high"' : ''}>`;
+}
+
+function productContents(product) {
+  if (!product.contents.length) return '';
+  return `<h2>What's inside</h2><ul>${product.contents.map(({ label, quantity }) => `<li>${quantity > 1 ? quantity + ' &times; ' : ''}${escapeHtml(label)}</li>`).join('')}</ul>`;
 }
 
 function productCards(products, emptyMessage = 'No eligible products are included in this approved export.') {
   if (!products.length) return paragraph(emptyMessage);
-  return `<ul class="seo-product-list">${products.slice(0, 20).map((product) => `<li>${product.mainImageUrl ? `<img src="${escapeHtml(product.mainImageUrl)}" alt="${escapeHtml(product.name)}" width="400" height="400" loading="lazy" decoding="async">` : ''}<h2>${link(productHref(product), product.name)}</h2>${paragraph(money(product.pricePiastres))}${product.category ? paragraph(product.category.name) : ''}</li>`).join('')}</ul>`;
+  return `<ul class="seo-product-list">${products.slice(0, 20).map((product) => `<li>${productImage(product, 400, 'lazy')}<h2>${link(productHref(product), product.name)}</h2>${paragraph(money(product.pricePiastres))}${product.shortDescription ? paragraph(product.shortDescription) : ''}${product.category ? paragraph(product.category.name) : ''}</li>`).join('')}</ul>`;
 }
 
+function storefrontSelection(products, pathname) {
+  const boxes = products.filter(product => product.commercialCollection === 'signature');
+  if (pathname === '/shop') return boxes.slice(0, 20);
+  return boxes.sort((a,b) => Number(b.orderingAvailable) - Number(a.orderingAvailable)).slice(0, 4);
+}
 function staticBody(pathname, catalog, hasCatalogExport) {
   if (pathname === '/reviews') return ownerReviews.map(review => `<figure data-review-id="${escapeHtml(review.id)}"><blockquote lang="${review.language}" dir="${review.language === 'ar-EG' ? 'rtl' : 'ltr'}">${escapeHtml(review.text)}</blockquote><figcaption><bdi>${escapeHtml(review.authorLabel)}</bdi> <span aria-label="5 out of 5 stars">★★★★★</span></figcaption></figure>`).join('');
   const links = `<nav aria-label="Gift categories"><ul>${catalog.categories.filter((category) => !category.parentId).map((category) => `<li>${link(categoryHref(category), category.name)}</li>`).join('')}</ul></nav>`;
-  if (pathname === '/' || pathname === '/shop') return links + productCards(catalog.products, hasCatalogExport ? undefined : 'Development placeholder: an approved catalog export has not been provided.');
+  if (pathname === '/' || pathname === '/shop') {
+    const boxes = storefrontSelection(catalog.products, pathname);
+    const empty = hasCatalogExport ? 'No eligible products are included in this approved export.' : 'Development placeholder: an approved catalog export has not been provided.';
+    const occasions = catalog.occasions?.length ? `<nav aria-label="Shop by occasion">${catalog.occasions.map(occasion => link('/shop?collection=all&occasion=' + occasion.slug, occasion.name)).join(' ')}</nav>` : '';
+    return link('/shop?collection=signature','Shop Signature Boxes') + ' ' + link('/customize/gift-box','Build Your Own') + occasions +
+      (pathname === '/' ? '<h2>Signature boxes</h2>' : '') + productCards(boxes, empty) +
+      '<h2>Additional gifts</h2>' + link('/shop?collection=other','Shop Other Gifts') + links;
+  }
   if (pathname === '/customize') return `<ul><li>${link('/customize/gift-box', 'Build Your Gift Box')}</li><li>${link('/customize/laser-engraving', 'Laser Engraving')}</li></ul>`;
   return paragraph('Available options and approved prices are loaded from the catalog. No product or material is eligible unless explicitly configured.');
 }
@@ -192,7 +228,7 @@ export function buildSeoPlan({ catalog: input, siteOrigin, productCompatibility,
     metadata.routingAttestation = product.routingAttestation;
     metadata.sourceFingerprint = stableDigest(product);
     metadata.imageDimensions = product.media ? { width: product.media.width, height: product.media.height } : null;
-    add(metadata.pathname, { ...metadata, heading: product.name, updatedAt: product.updatedAt, body: `${product.mainImageUrl ? `<img src="${escapeHtml(product.mainImageUrl)}" alt="${escapeHtml(product.name)}" width="900" height="900" decoding="async">` : ''}${paragraph(money(product.pricePiastres))}${product.variants.length ? paragraph(`Configured variant prices: ${[...new Set(product.variants.map((variant) => money(variant.pricePiastres)))].join(', ')}.`) : ''}${product.compareAtPiastres ? `<p>Compare-at price: <del>${escapeHtml(money(product.compareAtPiastres))}</del></p>` : ''}${paragraph(product.description)}${link(categoryHref(product.category), product.category.name)}${product.subcategory ? ` ${link(categoryHref(product.subcategory), product.subcategory.name)}` : ''}${paragraph(catalog.checkoutEnabled ? product.orderingAvailable ? 'Ordering options are available in the product form.' : 'Currently unavailable for ordering.' : 'Checkout is currently disabled.')}` });
+    add(metadata.pathname, { ...metadata, heading: product.name, updatedAt: product.updatedAt, body: `${productImage(product, 900, 'eager')}${paragraph(money(product.pricePiastres))}${product.variants.length ? paragraph(`Configured variant prices: ${[...new Set(product.variants.map((variant) => money(variant.pricePiastres)))].join(', ')}.`) : ''}${paragraph(product.description)}${productContents(product)}${link('/shop?collection=' + product.commercialCollection, product.commercialCollection === 'signature' ? 'Signature Boxes' : 'Other Gifts')} ? ${link(categoryHref(product.category), product.category.name)}${product.subcategory ? ` ${link(categoryHref(product.subcategory), product.subcategory.name)}` : ''}${paragraph(catalog.checkoutEnabled ? product.orderingAvailable ? 'Ordering options are available in the product form.' : 'Currently unavailable for ordering.' : 'Checkout is currently disabled.')}` });
   }
   for (const pathname of PRIVATE_STATIC) add(pathname, { title: 'Your Tap & Wrap account', heading: 'Tap & Wrap', description: '', body: paragraph('This page requires the interactive application. Private information is never included in this HTML.'), indexable: false, structuredData: [] });
   add('/404', { title: 'Page not found | Tap & Wrap', heading: 'Page not found', description: 'This page is not available.', body: paragraph('This page is not available.') + link('/shop', 'Browse the shop'), indexable: false, structuredData: [] });
@@ -217,7 +253,7 @@ export function renderRouteHtml(template, route, origin, publication) {
   const boot = publication ? `<script type="application/json" data-seo-bootstrap="true">${serializeJsonLd({ version: 1, pathname: route.pathname, origin, indexable: route.indexable === true, publicationId: publication.id, expiresAt: publication.expiresAt, productSignature: route.productSignature || null, minimumCategoryProducts: route.minimumCategoryProducts || null })}</script>` : '';
   if (route.imageDimensions) route = { ...route, body: route.body?.replace('width="900" height="900"', `width="${route.imageDimensions.width}" height="${route.imageDimensions.height}"`) };
   html = html.replace('</head>', `    <link rel="stylesheet" href="/seo-static.css">\n    ${headMarkup(route, origin)}\n    ${boot}\n  </head>`);
-  const body = `<header class="seo-static-header"><a href="/" aria-label="Tap &amp; Wrap home"><img src="/tap-wrap-logo.webp" alt="Tap &amp; Wrap" width="2000" height="667"></a><nav aria-label="Main navigation">${link('/', 'Home')} ${link('/shop', 'Shop')} ${link('/customize', 'Customize')} ${link('/about', 'About Us')}</nav></header><main class="page-shell" data-prerender="true"><h1>${escapeHtml(route.heading)}</h1>${route.body || ''}</main><footer class="seo-static-footer">${CONTENT_ROUTES.map((pathname) => link(pathname, pathname.slice(1).replaceAll('-', ' '))).join(' ')}</footer>`;
+  const body = `<header class="seo-static-header"><a href="/" aria-label="Tap &amp; Wrap home"><img src="/tap-wrap-logo.webp" srcset="/tap-wrap-logo-display.webp 640w, /tap-wrap-logo.webp 1200w" sizes="210px" alt="Tap &amp; Wrap" width="2000" height="667"></a><nav aria-label="Main navigation">${link('/', 'Home')} ${link('/shop', 'Shop')} ${link('/customize', 'Customize')} ${link('/about', 'About Us')}</nav></header><main class="page-shell" data-prerender="true"><h1>${escapeHtml(route.heading)}</h1>${route.body || ''}</main><footer class="seo-static-footer">${CONTENT_ROUTES.map((pathname) => link(pathname, pathname.slice(1).replaceAll('-', ' '))).join(' ')}</footer>`;
   return html.replace(/<div\s+id=["']root["']\s*>[\s\S]*?<\/div>/i, `<div id="root">${body}</div>`);
 }
 
@@ -339,7 +375,7 @@ export async function writeSeoOutput({ outputDirectory = path.join(CLIENT_DIRECT
   for (const file of ['sitemap.xml', 'robots.txt', 'seo-manifest.json', 'seo-change-report.json', OWNED_FILE, '.assetsignore']) await assertRealLocation(resolvedOutput, path.join(resolvedOutput, file));
   manifest.productRouting = { version: 1, authority: 'catalog-api', cacheSeconds: 0 };
   manifest.productSignatures = Object.fromEntries([...plan.routes.values()].filter(route => route.productSignature && (route.routingVersion || route.routingAttestation)).map(route => [route.pathname, route.routingAttestation || stableDigest([route.productSignature, plan.catalog.checkoutEnabled === true, route.routingVersion])]));
-  manifest.routeProducts = Object.fromEntries([...plan.routes.values()].filter(route => route.pathname === '/' || route.pathname === '/shop' || route.pathname.startsWith('/categories/')).map(route => [route.pathname, plan.catalog.products.filter(product => !route.pathname.startsWith('/categories/') || [categoryHref(product.category), product.subcategory && categoryHref(product.subcategory)].includes(route.pathname)).slice(0,20).map(productHref)]));
+  manifest.routeProducts = Object.fromEntries([...plan.routes.values()].filter(route => route.pathname === '/' || route.pathname === '/shop' || route.pathname.startsWith('/categories/')).map(route => [route.pathname, (route.pathname.startsWith('/categories/') ? plan.catalog.products.filter(product => [categoryHref(product.category), product.subcategory && categoryHref(product.subcategory)].includes(route.pathname)).slice(0,20) : storefrontSelection(plan.catalog.products,route.pathname)).map(productHref)]));
   if (options.productCompatibility !== undefined) manifest.productCompatibility = options.productCompatibility;
   // No deploy happens here. Worker-visible publication switches only after every
   // immutable document is ready; interrupted preparation leaves the old manifest.

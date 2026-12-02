@@ -1,3 +1,6 @@
+import { storefrontDefaults } from '../../../shared/gifting.mjs';
+import { managedImage, managedImageUrl } from '../catalog/gifting.js';
+import { validateMediaReferences } from '../catalog/media.js';
 import { fixedContentDto } from '../../../shared/storefront-content.mjs';
 import { attachProductPaths, productIdentityFilter } from '../catalog/product-addresses.js';
 import mongoose from 'mongoose';
@@ -85,8 +88,37 @@ export async function getPublicSiteContent() {
   const eligibleIds = await eligibleReviewProductIds(candidates.filter((review) => review.productId).map((review) => review.productId));
   return {
     ...fixedContentDto(),
+    storefront: await getStorefront(),
     featuredReviews: candidates.filter((review) => !review.productId || eligibleIds.has(String(review.productId))).slice(0, 8).map(reviewPresentation),
   };
+}
+
+const storefrontSchema = z.object({
+  expectedRevision: z.number().int().nonnegative(), desktopHeroKey: managedImage.optional(), mobileHeroKey: managedImage.optional(),
+  heroAlt: text(200).optional(), headline: text(160).optional(), introduction: text(400).optional(),
+  reviewStatistic: text(160).optional(), announcement: text(200).optional(), information: text(600).optional(),
+}).strict();
+function storefrontDto(row, admin) {
+  const stored = row?.storefront || {};
+  const copy = Object.fromEntries(Object.entries(storefrontDefaults).map(([key, fallback]) => [key, stored[key] || fallback]));
+  return { ...copy, heroAlt:stored.heroAlt || '',
+    desktopHeroUrl:managedImageUrl(stored.desktopHeroKey), mobileHeroUrl:managedImageUrl(stored.mobileHeroKey),
+    ...(admin ? { desktopHeroKey:stored.desktopHeroKey || null, mobileHeroKey:stored.mobileHeroKey || null, revision:row ? (row.__v || 0) + 1 : 0 } : {}) };
+}
+export async function getStorefront(admin = false) {
+  return storefrontDto(await SiteContent.findOne({key:'website-v1'}).select('storefront __v').lean().maxTimeMS(TIMEOUT), admin);
+}
+export async function saveStorefront(body, actor) {
+  const {expectedRevision, ...patch} = parseInput(storefrontSchema,body);
+  const saved = await auditedWebsiteMutation(actor,'website.storefront.updated','site_content','website-v1',async session => {
+    const row = await SiteContent.findOne({key:'website-v1'}).session(session) || new SiteContent({key:'website-v1'});
+    if (!row.isNew && expectedRevision === 0) throw commerceError(409, 'EDIT_CONFLICT', 'Storefront settings changed. Reload before saving.');
+    await prepareAdminRevision(row,row.isNew ? expectedRevision : expectedRevision - 1,{session});
+    await validateMediaReferences([patch.desktopHeroKey,patch.mobileHeroKey],{session});
+    for (const [key,value] of Object.entries(patch)) row.set('storefront.' + key,value);
+    return row.save({session});
+  });
+  return storefrontDto(saved,true);
 }
 
 export async function getAdminSiteContent() {

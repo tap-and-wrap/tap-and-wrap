@@ -7,7 +7,7 @@ import { env } from '../config/env.js';
 import { ownerDashboard, ownerAnalytics } from './owner-dashboard.js';
 import { z } from 'zod';
 import {
-  getPublicSiteContent, listPublicReviews, getAdminSiteContent, updateSiteContent, listAdminReviews, getAdminReview,
+  getStorefront, saveStorefront, getPublicSiteContent, listPublicReviews, getAdminSiteContent, updateSiteContent, listAdminReviews, getAdminReview,
   listCustomers, websiteOverview, websiteAnalytics, listNotificationDiagnostics, notificationQuerySchema, validateWebsiteInput, websiteQuerySchema, customerQuerySchema, publicReviewQuerySchema,
 } from './service.js';
 
@@ -18,7 +18,7 @@ const respond = (res, data, status = 200) => res.status(status).json({ ok: true,
 publicWebsiteRouter.use(requireCatalogDatabase);
 publicWebsiteRouter.get('/site-content', wrap(async (req, res) => {
   const data = await getPublicSiteContent();
-  res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+  res.set('Cache-Control', 'public, max-age=0, must-revalidate');
   respond(res, data);
 }));
 publicWebsiteRouter.get('/products/:slug/reviews', wrap(async (req, res) => {
@@ -44,6 +44,8 @@ adminWebsiteRouter.get('/owner-analytics', wrap(async (req, res) => {
 adminWebsiteRouter.get('/analytics', wrap(async (req, res) => respond(res, await websiteAnalytics())));
 adminWebsiteRouter.get('/customers', wrap(async (req, res) => respond(res, await listCustomers(validateWebsiteInput(customerQuerySchema, req.query)))));
 adminWebsiteRouter.get('/notifications', wrap(async (req, res) => respond(res, await listNotificationDiagnostics(validateWebsiteInput(notificationQuerySchema, req.query)))));
+adminWebsiteRouter.get('/storefront', wrap(async (_req,res) => respond(res,{storefront:await getStorefront(true)})));
+adminWebsiteRouter.patch('/storefront', wrap(async (req,res) => respond(res,{storefront:await saveStorefront(req.body,req.user)})));
 adminWebsiteRouter.get('/content', wrap(async (req, res) => respond(res, { content: await getAdminSiteContent() })));
 adminWebsiteRouter.all('/content', wrap(async () => { await updateSiteContent(); }));
 adminWebsiteRouter.get('/reviews', wrap(async (req, res) => respond(res, await listAdminReviews(validateWebsiteInput(websiteQuerySchema, req.query)))));

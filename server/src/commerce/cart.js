@@ -1,7 +1,6 @@
+import { addOnSelections } from './signature-add-ons.js';
 import { photoEditFingerprint } from './product-photos.js';
 import { productArtworkIds } from '../../../shared/product-engraving.mjs';
-import { productEditFingerprint, quoteProductEngraving } from '../product-engraving/service.js';
-import { loadEligibleProduct } from './pricing.js';
 import { isEngravingKind } from '../../../shared/engraving/definitions.mjs';
 import { Order } from '../models/Order.js';
 import { engravingQuote, quoteEngravingLine, publicEngravingLine } from '../engraving/pricing.js';
@@ -33,14 +32,14 @@ export async function quoteCartForGiftBoxDisposableCheckout(owner, { session, ca
   assertGiftBoxCheckoutCapability(capability, owner);
   return quoteCartCore(owner, { session, strict: true }, capability);
 }
-async function quoteCartCore(owner, { session, strict = false } = {}, capability = null) {
+async function quoteCartCore(owner, { session, strict = false, workingCart } = {}, capability = null) {
   if (capability) assertGiftBoxCheckoutCapability(capability, owner);
-  const cart = await readCart(owner, { session });
+  const cart = workingCart || await readCart(owner, { session });
   const lines = cart?.items || [];
   // This gate is unconditional, including synthetic policy fixtures. Existing
   // checkout/order services use strict quotes and can never consume gift claims.
   if (strict && !capability && !giftBoxRuntimeCommerceOpen(env) && lines.some(line => line.kind === 'gift_box_v2')) throw commerceError(409, 'GIFT_BOX_CHECKOUT_DISABLED', 'Gift-box checkout is not available. Ordinary products can be ordered separately.');
-  if (!session && lines.some(line => line.kind === 'gift_box_v2')) {
+  if (!session && lines.some(line => line.kind === 'gift_box_v2' || line.addOns?.length)) {
     return mongoose.connection.transaction(readSession => quoteCartCore(owner, { session: readSession, strict }, capability), { readConcern: { level: 'snapshot' } });
   }
   if (strict && !capability && !env.giftBoxPersonalizedCheckoutEnabled
@@ -53,9 +52,10 @@ async function quoteCartCore(owner, { session, strict = false } = {}, capability
     try {
       const kind = cartLineKind(item);
       const quoted = isEngravingKind(kind) ? await quoteEngravingLine(item, owner, { session, allowClosed: !strict }) : kind === 'gift_box_v2' ? quoteGiftBoxCartLine(item, giftContext) : { ...await quoteCartLine(item, owner, { session, context }), kind: 'product' };
-      if ((capability || strict && giftBoxRuntimeCommerceOpen(env)) && kind === 'gift_box_v2') quoted.inventoryClaims = giftBoxOrderInventoryClaims(quoted);
+      if (kind === 'gift_box_v2') quoted.inventoryClaims = giftBoxOrderInventoryClaims(quoted).map(claim =>
+        ({ ...claim, stockLimit: giftContext.settings.get(claim.id).inventoryQuantity }));
       const expiries = quoted.uploadIds.map(id => (kind === 'gift_box_v2' ? giftContext?.giftUploads : context.uploads)?.get(String(id))?.expiresAt).filter(Boolean);
-      items.push({ ...quoted, ...(expiries.length ? { attachments: { status: 'temporary', expiresAt: new Date(Math.min(...expiries.map(date => date.getTime()))), replacementRequired: false } } : {}) });
+      items.push({ ...quoted, ...(kind === 'product' && (quoted.addOnHost || item.addOns?.length) ? addOnEditData(item) : {}), ...(expiries.length ? { attachments: { status: 'temporary', expiresAt: new Date(Math.min(...expiries.map(date => date.getTime()))), replacementRequired: false } } : {}) });
     }
     catch (error) {
       if (strict || !error.status || error.status >= 500) throw error;
@@ -68,11 +68,16 @@ async function quoteCartCore(owner, { session, strict = false } = {}, capability
       }
       const uploadedFields = [...Object.entries(item.personalization || {}), ...Object.entries(item.customization?.fields || {})]
         .filter(([key, value]) => /^[a-z][a-z0-9_-]{0,79}$/i.test(key) && Array.isArray(value) && value.length > 0).map(([key]) => key);
-      items.push({ id: item.id, kind: item.kind || 'product', productId: String(item.productId), name: item.name || 'Unavailable product', slug: item.slug || null, mainImageUrl: item.mainImageUrl || null, quantity: item.quantity, ...(item.photoSelection ? { photoSelection: item.photoSelection } : {}), ...(item.productEngraving ? { productEngraving: { surchargePiastres: null } } : {}), valid: false, error: error.message, errorCode: error.code || 'CART_ITEM_UNAVAILABLE',
+      items.push({ id: item.id, kind: item.kind || 'product', productId: String(item.productId), name: item.name || 'Unavailable product', slug: item.slug || null, mainImageUrl: item.mainImageUrl || null, quantity: item.quantity, ...(item.photoSelection ? { photoSelection: item.photoSelection } : {}), ...(!item.productEngraving && addOnSelections.safeParse(item.addOns).success ? addOnEditData(item) : {}), valid: false, error: error.message, errorCode: error.code || 'CART_ITEM_UNAVAILABLE',
         ...(error.code === 'INVALID_UPLOAD_REFERENCES' && uploadedFields.length ? { attachments: { status: 'unavailable', replacementRequired: true, fieldKeys: [...new Set(uploadedFields)], expiresAt: null } } : {}), unitPricePiastres: null, lineTotalPiastres: null });
     }
   }
-  for (const [id, error] of giftBoxCartStockErrors(items, giftContext)) {
+  const stockErrors = giftBoxCartStockErrors(items, giftContext);
+  if (lines.some(line => line.addOns?.length)) {
+    for (const id of addOnStockErrors(items)) stockErrors.set(id,
+      commerceError(409, 'ADD_ON_STOCK_EXCEEDED', 'The combined quantity of this gift or extra exceeds current stock.'));
+  }
+  for (const [id, error] of stockErrors) {
     if (strict) throw error;
     const item = items.find(line => line.id === id);
     Object.assign(item, { valid: false, error: error.message, errorCode: error.code, unitPricePiastres: null, lineTotalPiastres: null });
@@ -98,7 +103,7 @@ async function quoteCartCore(owner, { session, strict = false } = {}, capability
 }
 export async function cartResponse(owner) {
   const quote = await quoteCart(owner);
-  const items = quote.items.map(item => isEngravingKind(item.kind) ? item.valid ? publicEngravingLine(item) : item : item.kind === 'gift_box_v2' ? publicGiftBoxCartLine(item) : item.valid ? publicCartLine(item) : item);
+  const items = quote.items.map(item => isEngravingKind(item.kind) ? item.valid ? publicEngravingLine(item) : item : item.kind === 'gift_box_v2' ? publicGiftBoxCartLine(item) : publicCartLine(item));
   const hasEngraving = items.some(item => isEngravingKind(item.kind));
   const mixedCheckout = hasEngraving && items.some(item => !isEngravingKind(item.kind));
   const hasGifts = items.some(item => item.kind === 'gift_box_v2');
@@ -134,12 +139,39 @@ async function changeCart(owner, operation) {
     }
   }
 }
+export function addOnStockErrors(lines) {
+  const demand = new Map();
+  for (const line of lines.filter(item => item.valid)) {
+    for (const claim of line.inventoryClaims.filter(item => item.mode === 'tracked' && Number.isSafeInteger(item.stockLimit))) {
+      const key = [claim.kind, claim.id, claim.variantKey || ''].join(':');
+      const record = demand.get(key) || { quantity: 0, limit: claim.stockLimit, ids: new Set() };
+      record.quantity += claim.quantity;
+      record.limit = Math.min(record.limit, claim.stockLimit);
+      record.ids.add(line.id);
+      demand.set(key, record);
+    }
+  }
+  return new Set([...demand.values()].filter(row => row.quantity > row.limit).flatMap(row => [...row.ids]));
+}
+
+function addOnEditData(line) {
+  return { addOnEditToken: fingerprint({ id: line.id, identity: line.identity, quantity: line.quantity }),
+    ...(line.addOns?.length ? { addOns: line.addOns } : {}) };
+}
+
+async function validateAddOnDemand(cart, owner, session, id) {
+  if (!cart.items.some(line => line.addOns?.length)) return;
+  const quote = await quoteCartCore(owner, { session, workingCart: cart.toObject() });
+  const failure = quote.items.find(line => (!id || line.id === id) && line.errorCode === 'ADD_ON_STOCK_EXCEEDED');
+  if (failure) throw commerceError(409, failure.errorCode, failure.error);
+}
+
 const plainLine = line => typeof line.toObject === 'function' ? line.toObject() : line;
 function storedLine(quote, id = randomUUID()) {
   return isEngravingKind(quote.kind) ? { id, kind: quote.kind, identity: quote.identity, name: quote.name, quantity: 1, specification: quote.specification, reviewFingerprint: quote.reviewFingerprint } : quote.kind === 'gift_box_v2'
     ? { id, kind: 'gift_box_v2', identity: quote.identity, configurationId: quote.configurationId, configuration: quote.configuration, name: quote.name, quantity: quote.quantity }
     : { id, kind: 'product', identity: quote.identity, productId: quote.productId, name: quote.name, slug: quote.slug, mainImageUrl: quote.mainImageUrl,
-      variantKey: quote.variantKey, quantity: quote.quantity, personalization: quote.personalization, customization: quote.customization || null, ...(quote.photoSelection ? { photoSelection: quote.photoSelection } : {}), ...(quote.productEngraving ? { productEngraving: quote.productEngraving } : {}) };
+      variantKey: quote.variantKey, quantity: quote.quantity, personalization: quote.personalization, customization: quote.customization || null, ...(quote.photoSelection ? { photoSelection: quote.photoSelection } : {}), ...(quote.addOns ? { addOns: quote.addOns } : {}) };
 }
 function sameLine(item, quote) {
   if (cartLineKind(item) !== quote.kind || item.identity !== quote.identity) return false;
@@ -154,6 +186,7 @@ async function validateGiftLines(lines, session, suppliedContext, owner, cartId)
   if (failure) throw failure;
 }
 export async function addCartItem(owner, raw, { onAdded } = {}) {
+  if (raw?.productEngraving) throw commerceError(410, 'PRODUCT_ENGRAVING_RETIRED', 'Product engraving has been discontinued. Add the gift without engraving.');
   const input = cartItemInput.parse(raw);
   if (input.kind === 'gift_box_v2') input.configuration = identifyGiftBoxConfiguration(input.configuration).configuration;
   // Old Product operation receipts did not include a discriminator. Preserve
@@ -163,7 +196,7 @@ export async function addCartItem(owner, raw, { onAdded } = {}) {
   let added, alreadyOrdered;
   await changeCart(owner, async (cart, session) => {
     added = null; alreadyOrdered = null;
-    if (isEngravingKind(kind) || input.productEngraving || input.photoSelection) {
+    if (input.operationKey && (isEngravingKind(kind) || input.photoSelection || input.addOns?.length || Object.keys(input.personalization || {}).length)) {
       const accepted = await Order.findOne({ owner, 'cartAddOperations.key': input.operationKey }).session(session).select('_id cartAddOperations').lean().maxTimeMS(3000);
       if (accepted) {
         if (accepted.cartAddOperations.find(entry => entry.key === input.operationKey)?.requestHash !== requestHash) throw commerceError(409, 'CART_OPERATION_CONFLICT', 'This add operation is already associated with an order.');
@@ -179,19 +212,19 @@ export async function addCartItem(owner, raw, { onAdded } = {}) {
       if (cart.addOperations.length >= 60) throw commerceError(409, 'CART_OPERATION_LIMIT', 'Review your cart before starting another personalization session.');
     }
     if (isEngravingKind(kind) && await Order.exists({ owner, 'lines.engraving.specification.itemKey': input.specification.itemKey }).session(session).maxTimeMS(3000)) throw commerceError(409, 'ENGRAVING_ITEM_ORDERED', 'This physical-item key already belongs to an order. Start a new engraving for another item.');
-    if (input.productEngraving && await Order.exists({ owner, 'lines.productEngraving.specification.designKey': input.productEngraving.designKey }).session(session).maxTimeMS(3000)) throw commerceError(409, 'PRODUCT_DESIGN_ORDERED', 'This design already belongs to an order. Start a new design.');
     const giftContext = kind === 'gift_box_v2' ? await createGiftBoxCartPricingContext([...cart.items, input], { session, owner, cartId: cart._id }) : null;
     const quote = isEngravingKind(kind) ? await quoteEngravingLine(input, owner, { session, fence: true }) : kind === 'gift_box_v2' ? quoteGiftBoxCartLine(input, giftContext, { stored: false }) : { ...await quoteCartLine(input, owner, { session }), kind: 'product' };
     added = { kind, ...(kind === 'product' ? { productId: quote.productId, slug: quote.slug } : {}), quantity: input.quantity, unitPricePiastres: quote.unitPricePiastres, customized: Boolean(quote.customization) };
     if (input.replaceLineId) {
-      const index = cart.items.findIndex(item => item.id === input.replaceLineId && item.kind === kind && (input.productEngraving ? String(item.productId) === input.productId && item.productEngraving?.designKey === input.productEngraving.designKey : input.photoSelection ? !item.productEngraving && String(item.productId) === input.productId : item.specification.itemKey === input.specification.itemKey));
+      const index = cart.items.findIndex(item => item.id === input.replaceLineId && item.kind === kind && (input.photoSelection ? !item.productEngraving && String(item.productId) === input.productId : item.specification.itemKey === input.specification.itemKey));
       if (index < 0) throw commerceError(409, 'ENGRAVING_EDIT_CONFLICT', 'The engraving line changed or was removed. Review your cart.');
-      if (input.replaceFingerprint !== (input.productEngraving ? productEditFingerprint(cart.items[index]) : input.photoSelection ? photoEditFingerprint(cart.items[index]) : fingerprint({ specification: cart.items[index].specification, reviewFingerprint: cart.items[index].reviewFingerprint }))) throw commerceError(409, 'ENGRAVING_EDIT_CONFLICT', 'This line was edited in another tab. Your draft is retained.');
+      if (input.replaceFingerprint !== (input.photoSelection ? photoEditFingerprint(cart.items[index]) : fingerprint({ specification: cart.items[index].specification, reviewFingerprint: cart.items[index].reviewFingerprint }))) throw commerceError(409, 'ENGRAVING_EDIT_CONFLICT', 'This line was edited in another tab. Your draft is retained.');
       cart.items.splice(index, 1);
     }
-    const existing = cart.items.find(item => input.productEngraving ? item.productEngraving?.designKey === input.productEngraving.designKey : isEngravingKind(kind) && isEngravingKind(item.kind) ? item.specification.itemKey === input.specification.itemKey : sameLine(item, quote));
+    const existing = cart.items.find(item => isEngravingKind(kind) && isEngravingKind(item.kind) ? item.specification.itemKey === input.specification.itemKey : sameLine(item, quote));
     if (existing && input.replaceLineId) throw commerceError(409, 'PHOTO_EDIT_CONFLICT', 'An identical item is already in the cart. Remove the old item or keep its design.');
-    if (existing && (isEngravingKind(kind) || input.productEngraving)) throw commerceError(409, 'ENGRAVING_ITEM_EXISTS', 'This physical item is already in the cart. Edit it or start a new item.');
+    if (existing && isEngravingKind(kind)) throw commerceError(409, 'ENGRAVING_ITEM_EXISTS', 'This physical item is already in the cart. Edit it or start a new item.');
+    const newId = input.replaceLineId || randomUUID();
     if (existing) {
       const quantity = existing.quantity + input.quantity;
       cartQuantity.parse(quantity);
@@ -199,10 +232,11 @@ export async function addCartItem(owner, raw, { onAdded } = {}) {
       existing.quantity = quantity;
     } else {
       if (cart.items.length >= 30) throw commerceError(400, 'CART_LIMIT', 'A cart can contain at most thirty items.');
-      cart.items.push(storedLine(quote, input.replaceLineId));
+      cart.items.push(storedLine(quote, newId));
     }
     if (kind === 'gift_box_v2') await validateGiftLines(cart.items, session, giftContext, owner, cart._id);
     await attachUploadsToCart(quote.uploadIds, owner, cart._id, { session });
+    await validateAddOnDemand(cart, owner, session, existing?.id || newId);
     if (input.operationKey) cart.addOperations.push({ key: input.operationKey, requestHash });
   });
   const response = await cartResponse(owner);
@@ -222,6 +256,21 @@ export async function updateCartQuantity(owner, id, quantity) {
     const quote = kind === 'gift_box_v2' ? null : await quoteCartLine({ ...item.toObject(), quantity }, owner, { session }); item.quantity = quantity;
     if (kind === 'gift_box_v2') await validateGiftLines(cart.items, session, null, owner, cart._id);
     if (quote) await attachUploadsToCart(quote.uploadIds, owner, cart._id, { session });
+    await validateAddOnDemand(cart, owner, session, id);
+  });
+  return cartResponse(owner);
+}
+export async function updateCartAddOns(owner, id, addOns, expectedToken) {
+  await changeCart(owner, async (cart, session) => {
+    const index = cart.items.findIndex(line => line.id === id);
+    const item = cart.items[index];
+    if (!item || cartLineKind(item) !== 'product' || item.productEngraving || addOnEditData(item).addOnEditToken !== expectedToken)
+      throw commerceError(409, 'CART_EDIT_CONFLICT', 'This gift changed. Reload your cart before editing its extras.');
+    const quote = { ...await quoteCartLine({ ...item.toObject(), addOns }, owner, { session }), kind: 'product' };
+    const identical = cart.items.find(line => line.id !== id && sameLine(line, quote));
+    if (identical) throw commerceError(409, 'CART_EDIT_CONFLICT', 'An identical gift is already in your cart. Adjust its quantity or keep this gift distinct.');
+    cart.items[index] = storedLine(quote, id);
+    await validateAddOnDemand(cart, owner, session, id);
   });
   return cartResponse(owner);
 }
@@ -270,7 +319,6 @@ export async function mergeGuestCart(fromOwner, toOwner) {
     const combinedHasPersonalPhotos = [...source.items, ...target.items].some(line => line.kind === 'gift_box_v2' && line.configuration?.personalizationIntent);
     if (combinedHasPersonalPhotos) await validateGiftLines(target.items, session, existingGiftContext, toOwner, target._id);
     const legacyGiftContext = combinedHasPersonalPhotos ? null : await createGiftBoxCartPricingContext([...source.items, ...target.items], { session });
-    for (const item of target.items.filter(line => line.productEngraving)) await quoteCartLine(item, toOwner, { session });
     const transferredUploads = new Set();
     for (const item of source.items) {
       const personalizedGift = Boolean(item.productEngraving || item.photoSelection?.mode === 'photos') || isEngravingKind(item.kind) || item.kind === 'gift_box_v2' && Boolean(item.configuration?.personalizationIntent);
@@ -299,7 +347,7 @@ export async function mergeGuestCart(fromOwner, toOwner) {
         if (personalizedGift || !error.status || error.status >= 500) throw error;
         skipped += 1; continue;
       }
-      if (existing && (isEngravingKind(quote.kind) || item.productEngraving)) throw commerceError(409, 'ENGRAVING_ITEM_EXISTS', 'This item exists in both carts. Both carts remain unchanged.');
+      if (existing && isEngravingKind(quote.kind)) throw commerceError(409, 'ENGRAVING_ITEM_EXISTS', 'This item exists in both carts. Both carts remain unchanged.');
       if (existing) existing.quantity += item.quantity;
       else target.items.push(quote.kind === 'gift_box_v2' ? storedLine(quote, item.id) : item);
       quote.uploadIds.forEach(id => transferredUploads.add(id));
@@ -315,15 +363,9 @@ export async function mergeGuestCart(fromOwner, toOwner) {
       const checked = await engravingQuote(line.specification, toOwner, { session, allowClosed: true });
       line.reviewFingerprint = checked.reviewFingerprint;
     }
-    for (const line of target.items.filter(item => item.productEngraving)) {
-      const product = await loadEligibleProduct(line.productId, { session }), variant = product.variants?.find(value => value.key === line.variantKey);
-      const { reviewFingerprint: ignored, ...spec } = line.productEngraving; void ignored;
-      const checked = await quoteProductEngraving(product, spec, toOwner, { session, preview: true, variantKey: line.variantKey, basePricePiastres: variant?.pricePiastres ?? product.pricePiastres });
-      line.productEngraving = { ...spec, reviewFingerprint: checked.reviewFingerprint };
-      line.identity = (await quoteCartLine(line, toOwner, { session })).identity;
-    }
     target.expiresAt = expiresAt();
     target.addOperations = [...receipts].map(([key, requestHash]) => ({ key, requestHash }));
+    await validateAddOnDemand(target, toOwner, session);
     assertDatabaseWriteAllowed(Cart.db, env); await target.save({ session });
     assertDatabaseWriteAllowed(Cart.db, env); await Cart.deleteOne({ _id: source._id }, { session });
   }, { readConcern: { level: 'snapshot' } });

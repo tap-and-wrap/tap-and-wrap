@@ -7,7 +7,12 @@ for (const role of ['customer','admin']) for (const width of [320,390,768,1024,1
   const fixture = role==='admin' ? await ownerFixture(page) : await mockCommerce(page,{role});
   await page.setViewportSize({width,height:900});await page.goto(role==='admin'?'/admin':'/my-orders');
   await expect(page.locator('header').getByRole('button',{name:'Sign out',exact:true})).toHaveCount(0);
-  const opener=page.locator('.account-signout');await opener.click();
+  const opener=page.getByRole('button',{name:'Sign out',exact:true});
+  if (role==='admin') {
+    await expect(opener).toHaveCount(0);
+    await page.getByText('Account settings',{exact:true}).click();
+  }
+  await opener.click();
   const dialog=page.getByRole('dialog',{name:'Sign out of Tap & Wrap?'});
   await expect(dialog.getByRole('button',{name:'Stay signed in'})).toBeFocused();
   expect(fixture.calls.filter(call=>call.path==='/auth/logout')).toHaveLength(0);

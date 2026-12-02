@@ -110,6 +110,7 @@ async function routeRequest(request, env) {
   const url = new URL(request.url), pathname = url.pathname;
   if (pathname.startsWith('/assets/') || /\.(?:webp|png|jpe?g|svg|ico|woff2?|mp4|webm|css|js)$/i.test(pathname)
     || /^\/fonts\/gift-sticker\/(?:[a-z]+(?:\.ttf|-LICENSE\.txt)|SOURCE\.txt)$/.test(pathname)
+    || /^\/fonts\/gifting\/(?:cormorant-garamond|dm-sans|noto-kufi-arabic)\/LICENSE$/.test(pathname)
     || /^\/fonts\/ui-v1\/(?:Kalam-OFL\.txt|Amiri-OFL\.txt|SOURCE\.md|manifest\.json)$/.test(pathname)
     || pathname === '/licenses/react-bits.txt') {
     const response = await env.ASSETS.fetch(request);
@@ -200,6 +201,7 @@ async function routeRequest(request, env) {
   if (!manifest) return catalogPage ? shell() : missing();
   if (!manifest.publicRoutes.includes(path)) return /^\/categories\/[a-z0-9-]+(?:\/[a-z0-9-]+)?$/.test(path) ? shell() : missing();
   if (pathname !== path) return redirect(path);
+  if (catalogPage && url.search) return shell(path);
   // Expired/unreviewed publications affect indexing, never public browse access.
   if (!fresh || manifest.indexingEnabled && !canIndex) return shell();
   const dependencies = manifest.routeProducts?.[path];

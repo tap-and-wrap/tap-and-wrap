@@ -4,14 +4,14 @@ import { EngravingDraftProvider } from './engraving/EngravingDraftProvider.jsx';
 import { PasswordResetResultProvider } from './auth/PasswordResetResultProvider.jsx';
 import { GiftBoxDraftProvider } from './gift-box/GiftBoxDraftProvider.jsx';
 import { lazy, Suspense } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { coldCatalogQuery } from './services/public-route-queries.js';
 import { Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import BrandToaster from './components/BrandToaster.jsx';
 import LegacyAdminRoute from './admin/LegacyAdminRoute.jsx';
 import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
 import HomePage from './pages/HomePage.jsx';
-import CustomizePage from './pages/CustomizePage.jsx';
-import AuthPage from './pages/AuthPage.jsx';
 import StaticPage from './pages/StaticPage.jsx';
 import RequireAdmin from './components/RequireAdmin.jsx';
 import { CartProvider } from './commerce/CartContext.jsx';
@@ -21,6 +21,9 @@ import { useSession } from './auth/SessionProvider.jsx';
 import PageErrorBoundary from './components/PageErrorBoundary.jsx';
 import RouteFocus, { focusMainContent } from './components/RouteFocus.jsx';
 const EngravingBuilderPage = lazy(() => import('./pages/EngravingBuilderPage.jsx'));
+const CustomizePage = lazy(() => import('./pages/CustomizePage.jsx'));
+const AuthPage = lazy(() => import('./pages/AuthPage.jsx'));
+const AdminGiftingPage = lazy(() => import('./pages/AdminGiftingPage.jsx'));
 const ShopPage = lazy(() => import('./pages/ShopPage.jsx'));
 const ReviewsPage = lazy(() => import('./pages/ReviewsPage.jsx'));
 const AdminEngravingPage = lazy(() => import('./pages/AdminEngravingPage.jsx'));
@@ -52,11 +55,18 @@ const AdminProductsPage = lazy(() => import('./pages/AdminProductsPage.jsx'));
 const AdminProductFormPage = lazy(() => import('./pages/AdminProductFormPage.jsx'));
 const AdminProductPreviewPage = lazy(() => import('./pages/AdminProductPreviewPage.jsx'));
 
+function ColdCatalogRequest({ options }) {
+  useQuery({ ...options, notifyOnChangeProps: [] });
+  return null;
+}
+
 export default function App() {
  const session = useSession();
  const location = useLocation();
  const privateRoute = /^\/(?:admin|orders|my-orders|cart|checkout|track-order)(?:\/|$)/.test(location.pathname) || /^\/products\/[^/]+(?:\/customize)?$/.test(location.pathname) || /^\/customize\/(?:gift-box|laser-engraving)$/.test(location.pathname);
- return <PasswordResetResultProvider><CartProvider><SignOutProvider><GiftBoxDraftProvider ownerKey={session.ownerKey}><EngravingDraftProvider ownerKey={session.ownerKey}><a href="#main-content" className="skip-navigation" onClick={focusMainContent}>Skip to main content</a><RouteMetadata/><Header/><div id="main-content" className="route-content" tabIndex={-1}><RouteFocus/><PageErrorBoundary key={`${location.pathname}:${privateRoute ? session.ownerKey : 'public'}`}><Suspense key={privateRoute ? session.ownerKey : 'public'} fallback={<main className="page-shell"><LoadingState label="Opening page"/></main>}><Routes>
+ const coldQuery = location.key === 'default' ? coldCatalogQuery(location) : null;
+ const shopPath = /^\/shop\/?$/.test(location.pathname);
+ return <PasswordResetResultProvider><CartProvider><SignOutProvider><GiftBoxDraftProvider ownerKey={session.ownerKey}><EngravingDraftProvider ownerKey={session.ownerKey}><a href="#main-content" className="skip-navigation" onClick={focusMainContent}>Skip to main content</a><RouteMetadata/><Header/>{coldQuery && <ColdCatalogRequest options={coldQuery}/>}<div id="main-content" className="route-content" tabIndex={-1}><RouteFocus/><PageErrorBoundary key={`${location.pathname}:${privateRoute ? session.ownerKey : 'public'}`}><Suspense key={privateRoute ? session.ownerKey : 'public'} fallback={<main className={shopPath || location.pathname.startsWith('/products/') ? 'page-shell catalog-route-opening' : 'page-shell'}><LoadingState label="Opening page"/></main>}><Routes>
   <Route path="/" element={<HomePage/>}/>
   <Route path="/shop" element={<ShopPage/>}/>
   <Route path="/reviews" element={<ReviewsPage/>}/>
@@ -93,6 +103,8 @@ export default function App() {
   <Route path="/terms-of-service" element={<StaticPage page="terms-of-service"/>}/>
   <Route path="/admin" element={<RequireAdmin><AdminDashboardPage/></RequireAdmin>}/>
   <Route path="/admin/website/:section" element={<RequireAdmin><LegacyAdminRoute kind="website"/></RequireAdmin>}/>
+  <Route path="/admin/occasions" element={<RequireAdmin><AdminGiftingPage occasions/></RequireAdmin>}/>
+  <Route path="/admin/storefront" element={<RequireAdmin><AdminGiftingPage/></RequireAdmin>}/>
   <Route path="/admin/categories" element={<RequireAdmin><AdminWebsitePage section="categories"/></RequireAdmin>}/>
   <Route path="/admin/customers" element={<RequireAdmin><AdminWebsitePage section="customers"/></RequireAdmin>}/>
   <Route path="/admin/analytics" element={<RequireAdmin><AdminAnalyticsPage/></RequireAdmin>}/>

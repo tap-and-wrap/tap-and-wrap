@@ -341,7 +341,7 @@ test('F31 retired bundle activation preserves every existing draft and revision'
 });
 test('F29 isolated shared checkout-fence contention is measured without removing any correctness fences', async t => {
   const products = [product]; for (let i = 1; i < 6; i += 1) products.push(await makeProduct());
-  await ShippingConfig.create({ key: 'egypt-v1', approved: true });
+  await ShippingConfig.create({ key: 'egypt-v1', approved: true, cairoGizaPiastres: 9000, otherGovernoratesPiastres: 12000 });
   let callbacks = 0; const elapsed = [];
   const perform = async item => {
     const started = performance.now();

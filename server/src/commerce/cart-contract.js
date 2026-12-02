@@ -1,3 +1,4 @@
+import { addOnSelections } from './signature-add-ons.js';
 import { photoSelectionInput } from './product-photos.js';
 import { productEngravingCartInput } from '../product-engraving/contracts.js';
 import { validGiftCardMessage } from '../../../shared/gift-box/card-message.mjs';
@@ -32,7 +33,7 @@ export const shoppingGiftCartConfigurationInput = giftCartConfigurationInput.ref
 const productCartItem = z.object({ kind: z.literal('product'), operationKey: uuid.optional(), productId: id,
   variantKey: z.string().max(80).nullable().optional(), quantity: cartQuantity,
   photoSelection: photoSelectionInput.optional(), productEngraving: productEngravingCartInput.optional(), replaceLineId: uuid.optional(), replaceFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
-  personalization: fields.optional(), customization: customization.nullable().optional(),
+  addOns: addOnSelections.optional(), personalization: fields.optional(), customization: customization.nullable().optional(),
 }).strict().superRefine((value, ctx) => {
   if ((value.productEngraving || value.photoSelection) && !value.operationKey || Boolean(value.replaceLineId) !== Boolean(value.replaceFingerprint) || value.replaceLineId && !value.productEngraving && !value.photoSelection) ctx.addIssue({ code: 'custom', message: 'An engraved product requires an immutable operation and complete replacement identity.' });
 });
