@@ -8,6 +8,7 @@ import { publicationFor, comparePublications } from './publication.js';
 import { productMetadata, offerAvailability, productSeoSignature } from '../../src/seo/metadata.js';
 import { verifiedMediaEntries } from '../../src/seo/media-verification.js';
 import { browserSecurityHeaders } from '../../worker/browser-policy.js';
+import { productionWorkerVars } from '../prepare-seo-deployment.js';
 import { readBootSnapshot, bootMetadataDecision, expireBootMetadata } from '../../src/seo/boot.js';
 
 const now = new Date('2026-10-09T12:00:00Z');
@@ -178,7 +179,12 @@ test('browser security policy defaults to report-only with bounded exact provide
 
 test('production candidate permits the exact analytics, public and private upload origins in report-only mode', async () => {
   const { vars } = JSON.parse(await readFile(path.join(CLIENT_DIRECTORY, 'wrangler.jsonc'), 'utf8'));
-  const headers = browserSecurityHeaders(vars);
+  const deployment = productionWorkerVars(vars, 'a'.repeat(64));
+  assert.equal(deployment.SEO_INDEXING_ENABLED, 'true');
+  assert.equal(deployment.SEO_EXPECTED_PUBLICATION_ID, 'a'.repeat(64));
+  assert.equal(Object.hasOwn(deployment, 'SEO_WITHDRAWN_PATHS'), false);
+  assert.equal(Object.hasOwn(deployment, 'BROWSER_TRACKING_ALLOWED'), false);
+  const headers = browserSecurityHeaders(deployment);
   const directives = Object.fromEntries(headers['Content-Security-Policy-Report-Only'].split('; ').map(directive => {
     const [name, ...sources] = directive.split(' ');
     return [name, sources];
