@@ -21,7 +21,7 @@ test('only the clicked product card shows loading during a delayed add', async (
   await expect(other).toBeEnabled();
 });
 
-for (const width of [320,390,768,1024,1440]) test(`storefront, product, cart and checkout composition at ${width}px`, async ({ page }, info) => {
+for (const width of [320,390,440,768,1024,1440]) test(`storefront, product, cart and checkout composition at ${width}px`, async ({ page }, info) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.setViewportSize({width,height:900});
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -44,7 +44,9 @@ for (const width of [320,390,768,1024,1440]) test(`storefront, product, cart and
   await page.goto(`/products/${commerceProduct.slug}`);
   await expect(page.getByRole('region', { name:'Product images' })).toBeVisible();
   await page.getByText('Delivery', {exact:true}).click();
-  await expect(page.getByText('See delivery choices at checkout.',{exact:false})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Request a date',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Arrange with the store',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Delivery fee',exact:true})).toBeVisible();
   await expect(page.getByLabel('Delivery option')).toHaveCount(0);
   await expect(page.getByText('Prices and availability are verified when adding to your cart.')).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0,0));
@@ -97,7 +99,7 @@ test('a pending guest add cannot leave loading labels in the signed-in storefron
 });
 
 test('curated home questions link to fuller support and confirmed feedback remains truthful',async({page})=>{
-  await mockCommerce(page);await page.goto('/');await page.getByRole('link',{name:'Payment & FAQs',exact:true}).click();await expect(page).toHaveURL('/contact#questions');await expect(page.getByRole('heading',{name:'Questions about your gift',exact:true})).toBeVisible();
+  await mockCommerce(page);await page.goto('/');await page.getByRole('link',{name:'View all FAQs',exact:true}).click();await expect(page).toHaveURL('/contact#questions');await expect(page.getByRole('heading',{name:'Questions about your gift',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Personalization',exact:true}).click();await page.getByRole('button',{name:'How do I add my personal photos?',exact:true}).click();await expect(page.getByText(/There is no automatic photo surcharge/)).toBeVisible();
   await expect(page.getByRole('contentinfo').getByRole('link',{name:'About Tap & Wrap'})).toHaveAttribute('href','/about');await expect(page.locator('.site-footer .footer-brand p')).toHaveCount(0);
   await page.goto('/reviews');await expect(page.getByLabel('Customer feedback confirmed by Tap & Wrap.',{exact:true})).toHaveCount(64);await expect(page.getByText('64 customer testimonials, shared in Arabic and English.')).toHaveCount(0);

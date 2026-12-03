@@ -98,11 +98,13 @@ test('canonical product links, legacy replacement, direct refresh and WhatsApp p
   await page.route('**/api/v1/public/products?**', route => route.fulfill({ json: { ok: true, data: { products: [product], pagination: { page: 1, limit: 20, total: 1, pages: 1 } } } }));
   await page.goto('/shop');
   await expect(page.locator('.catalog-card h3 a')).toHaveAttribute('href', publicPath);
-  const enquiry = page.locator('.catalog-card a[href*="wa.me"]');
-  expect(decodeURIComponent(await enquiry.getAttribute('href'))).toContain(`https://tapandwrap.net${publicPath}`);
+  await expect(page.locator('.catalog-card').getByRole('link', {name:/View details/i})).toHaveAttribute('href', publicPath);
+  await expect(page.locator('.catalog-card a[href*="wa.me"]')).toHaveCount(0);
   await page.goto(`/products/${detail.slug}?variant=small-rose&from=share`);
   await expect(page).toHaveURL(`${publicPath}?variant=small-rose&from=share`);
   await expect(page.getByRole('heading', { name: product.name, exact: true })).toBeVisible();
+  const enquiry = page.locator('.product-summary').getByRole('link', {name:'Enquire on WhatsApp'});
+  expect(decodeURIComponent(await enquiry.getAttribute('href'))).toContain(`https://tapandwrap.net${publicPath}`);
   await expect(page.getByRole('button', { name: 'Add to Cart', exact: true })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole('heading', { name: product.name, exact: true })).toBeVisible();

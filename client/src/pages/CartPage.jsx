@@ -44,6 +44,7 @@ export default function CartPage() {
         </CartLine>;
       })}</section>
       <aside className="commerce-summary"><h2>Order Summary</h2><dl><div><dt>Subtotal</dt><dd>{money(cart.subtotalPiastres)}</dd></div><div><dt>Delivery</dt><dd>Confirmed separately</dd></div></dl>
+        {cart.checkoutIssue && <p className="form-error" role="alert">{cart.checkoutIssue}</p>}
         {invalid&&<p className="form-error" role="alert">Review unavailable items before checkout.</p>}
         {preparing ? <><button className="button button-primary" disabled>Resolve pending custom items before checkout</button><p className="commerce-muted">Only confirmed items are included in the subtotal. Retry or cancel unfinished preparations above.</p></> : checkoutEnabled&&!invalid?<Link className="button button-primary" to="/checkout">Proceed to Checkout</Link>:<><button className="button button-primary" disabled>Checkout unavailable</button>{!mixedCheckout&&!invalid&&<p className="commerce-muted">Online ordering is currently unavailable for this cart. Your items remain saved.</p>}</>}
         <Link to="/shop" className="commerce-continue">Continue shopping</Link>

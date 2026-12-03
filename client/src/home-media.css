@@ -1,19 +1,31 @@
-.home-service-grid { align-items: stretch; max-width: 1160px; }
-.home-service-card { background: var(--tw-surface); border: 1px solid var(--tw-border); border-radius: 16px; overflow: hidden; display: flex; position: relative; min-width: 0; box-shadow: 0 8px 30px rgba(98,72,63,.035); transition: box-shadow .2s ease; }
+.home-service-card { background: var(--tw-blush); border: 1px solid var(--tw-border); border-radius: 16px; overflow: hidden; display: flex; position: relative; min-width: 0; box-shadow: 0 8px 30px rgba(98,72,63,.035); transition: box-shadow .2s ease; }
 .home-service-card:hover { box-shadow: 0 11px 35px rgba(98,72,63,.075); }
-.home-service-media { position: relative; width: 41%; flex: 0 0 41%; overflow: hidden; background: var(--tw-soft); min-height: 285px; }
-.home-service-media > video, .home-service-media > img { display: block; width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+.home-service-media { position: relative; width: 41%; flex: 0 0 41%; overflow: hidden; background: var(--tw-soft); min-height: 0; aspect-ratio: 9/16; align-self: stretch; }
+.home-service-media > video, .home-service-media > img { display: block; width: 100%; height: 100%; object-fit: contain; position: absolute; inset: 0; }
 .home-service-detail { min-width: 0; padding: clamp(20px, 2.4vw, 32px); flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
-.home-service-detail h3 { margin: 0; font-size: clamp(1.9rem, 3vw, 2.7rem); line-height: 1.05; }
-.customize-service-grid .home-service-detail h2 { margin: 0; font-size: clamp(1.9rem, 3vw, 2.7rem); line-height: 1.05; }
 .home-service-detail p { margin: 14px 0 22px; line-height: 1.55; font-size: .95rem; }
-.home-service-detail > span { display: inline-flex; align-items: center; gap: 9px; font-size: .83rem; font-weight: 650; color: var(--tw-rose-dark); }
-.home-service-detail:hover > span { text-decoration: underline; }
 /* One keyboard-accessible Link covers the whole service card on BOTH / and /customize. */
 .home-service-detail::after { content: ""; position: absolute; inset: 0; z-index: 2; }
 .home-service-detail:focus-visible { outline: none; }
 .home-service-detail:focus-visible::after { outline: 3px solid var(--tw-focus); outline-offset: -5px; border-radius: inherit; }
-@media(max-width: 760px) { .home-service-grid { grid-template-columns: 1fr; } .home-service-card { min-height: 230px; } }
-@media(max-width: 410px) { .home-service-media { flex-basis: 42%; width: 42%; min-height: 220px; } .home-service-detail { padding: 18px 16px; } .home-service-detail h3 { font-size: 1.9rem; } .home-service-detail p { font-size: .84rem; margin: 10px 0 16px; } }
 @media(prefers-reduced-motion: reduce) { .home-service-card { transition: none; } }
-@media(max-width:410px){.customize-service-grid .home-service-detail h2{font-size:clamp(1.3rem,6vw,1.9rem)}}
+
+
+.customize-hub.page-shell {width:min(1360px,100%);max-width:none;padding-inline:clamp(16px,4.6vw,40px)}
+.customize-hub .studio-services {margin-top:24px}
+.studio-services {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.home-service-card:nth-child(2) {background:var(--tw-surface)}
+.home-service-detail h2 {margin:0;font-size:clamp(26px,3vw,42px);line-height:1.05}
+.home-service-detail .button {gap:6px;min-height:44px;padding-inline:12px;font-size:.82rem;white-space:normal}
+.home-service-detail .button svg {flex:none}
+.home-service-detail:hover .button {background:var(--tw-surface);border-color:var(--tw-control-border)}
+@media(max-width:900px) {
+  .studio-services {grid-template-columns:minmax(0,1fr)}
+  .home-service-media {flex-basis:32%;max-height:350px}
+}
+@media(max-width:700px) {
+  .home-service-media {flex-basis:37%}
+  .home-service-detail {padding:16px}
+  .home-service-detail h2 {font-size:clamp(23px,6.1vw,33px)}
+  .home-service-detail p {font-size:.86rem;margin-block:10px 14px}
+}

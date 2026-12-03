@@ -10,7 +10,7 @@ import { validateUploadReferences } from './uploads.js';
 import { commerceError, checkedMoney } from './errors.js';
 import { commercialCollection } from '../catalog/commercial-collection.js';
 import { cataloguePersonalizationFields } from '../catalog/personalization.js';
-import { quoteSignatureAddOns } from './signature-add-ons.js';
+import { publicExtraSnapshot, quoteSignatureAddOns } from './signature-add-ons.js';
 
 export function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
@@ -116,5 +116,5 @@ export async function quoteCartLine(line, owner, { session, context } = {}) {
 }
 export function publicCartLine(quote) {
   const { inventoryClaims, identity, priceVersion, customizationSnapshot, description, stockQuantityLimit, addOnFence, promotionalUnitPricePiastres, ...line } = quote;
-  return { ...line, customization: customizationSnapshot || line.customization };
+  return { ...line, ...(line.addOnItems ? { addOnItems: line.addOnItems.map(publicExtraSnapshot) } : {}), customization: customizationSnapshot || line.customization };
 }

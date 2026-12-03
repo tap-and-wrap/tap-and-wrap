@@ -6,13 +6,14 @@ import { startTestDatabase } from './helpers/database.js';
 import { env } from '../src/config/env.js';
 import { Category } from '../src/models/Category.js';
 import { DiscountCode } from '../src/models/DiscountCode.js';
+import { DiscountRedemption } from '../src/models/DiscountRedemption.js';
 import { Product } from '../src/models/Product.js';
 import { CheckoutIntent } from '../src/models/CheckoutIntent.js';
 import { Upload } from '../src/models/Upload.js';
 import { Order } from '../src/models/Order.js';
 import { OrderSettlement } from '../src/models/OrderSettlement.js';
 import { addCartItem } from '../src/commerce/cart.js';
-import { prepareCheckout, placeOrder, findOwnedCheckoutSubmission } from '../src/commerce/orders.js';
+import { prepareCheckout, validateCheckoutDiscount, placeOrder, findOwnedCheckoutSubmission } from '../src/commerce/orders.js';
 import { prepareCheckoutPayment, submitCheckoutPaymentProof, ownedCheckoutPayment, cancelCheckoutPayment, presentCheckoutPayment } from '../src/commerce/checkout-payment.js';
 import { approvedInstaPayDestination } from '../src/commerce/order-presentation.js';
 import { signUpload, completeUpload, openPrivateUpload } from '../src/commerce/uploads.js';
@@ -40,6 +41,106 @@ beforeEach(async()=>{
 async function prepared(overrides={}){const input={checkoutKey:randomUUID(),paymentMethod:'instapay',governorate:'cairo',...overrides},quote=await prepareCheckout(owner,input);const payment=await prepareCheckoutPayment(owner,input.checkoutKey,quote.fingerprint,quote.paymentGroups);return {...input,quote,payment};}
 async function proof(value,who=owner){const signed=await signUpload(who,{purpose:'payment_proof',checkoutKey:value.checkoutKey,mimeType:'image/png',sizeBytes:png.length});const row=await Upload.findById(signed.upload.id).select('+temporaryKey');storage.put(row.temporaryKey,png);await completeUpload(row._id,who);return String(row._id);}
 const request=value=>({checkoutKey:value.checkoutKey,paymentMethod:value.paymentMethod,customer,...(value.discountCode?{discountCode:value.discountCode}:{})});
+
+test('candidate checks are read-only across minimum boundaries and preserve the exact owned base', async () => {
+ const userId = new mongoose.Types.ObjectId();
+ await DiscountCode.create({code:'STAGE10',name:'Fixture account code',active:true,kind:'percentage',value:1000,minimumSubtotalPiastres:400000,authenticatedOnly:true});
+ const input = {checkoutKey:randomUUID(),paymentMethod:'instapay',governorate:'cairo'};
+ await addCartItem(other,{productId:String(product._id),quantity:1});
+ for (const amount of [399999, 400000, 400001]) {
+   await Product.updateOne({_id:product._id},{$set:{pricePiastres:amount}});
+   const initial = {...input,checkoutKey:randomUUID()};
+   const quote = await prepareCheckout(owner, initial);
+   const payment = await prepareCheckoutPayment(owner, initial.checkoutKey, quote.fingerprint, quote.paymentGroups);
+   const base = {fingerprint:quote.fingerprint,quoteSequence:quote.quoteSequence};
+   const candidate = {...initial,discountCode:'stage10',base};
+   const guest = await validateCheckoutDiscount(owner,candidate);
+   assert.equal(guest.rejection.code,'DISCOUNT_ACCOUNT_REQUIRED');
+   assert.equal(guest.rejection.baseVerified,true);
+   assert.equal((await validateCheckoutDiscount(other,candidate)).rejection.baseVerified,false);
+   const checked = await validateCheckoutDiscount(owner,candidate,userId);
+   if (amount < 400000) assert.deepEqual(checked.rejection, {code:'DISCOUNT_MINIMUM',message:'The cart does not meet this code’s minimum subtotal.',baseVerified:true,minimumSubtotalPiastres:400000,qualifyingSubtotalPiastres:amount});
+   else {
+     assert.equal(checked.code,'STAGE10');
+     assert.equal(checked.totals.discountPiastres,40000);
+     assert.equal(checked.totals.totalPiastres,amount-40000);
+     assert.notEqual(checked.fingerprint,quote.fingerprint);
+   }
+   const persisted = await ownedCheckoutPayment(owner,initial.checkoutKey);
+   assert.equal(persisted.quoteSequence,base.quoteSequence);
+   assert.equal(persisted.fingerprint,base.fingerprint);
+   assert.equal(persisted.payment.reference,payment.reference);
+   assert.equal(await DiscountRedemption.countDocuments(),0);
+   assert.equal(await Order.countDocuments(),0);
+ }
+});
+
+test('candidate acceptance has an authoritative sequence fence, reprices and cannot replace existing evidence', async () => {
+ const first = await prepared();
+ const id = await proof(first);
+ await submitCheckoutPaymentProof(owner,first.checkoutKey,{uploadId:id,senderName:'Fixture Sender'});
+ await DiscountCode.create({code:'STAGEFIXED',name:'Fixture fixed code',active:true,kind:'fixed',value:12000});
+ const candidate = {...first,discountCode:'STAGEFIXED'};
+ assert.equal((await validateCheckoutDiscount(owner,candidate)).totals.totalPiastres,0);
+ await assert.rejects(prepareCheckout(owner,candidate),error=>error.code==='CHECKOUT_PAYMENT_CHANGED');
+ await assert.rejects(cancelCheckoutPayment(owner,first.checkoutKey),error=>error.code==='CHECKOUT_PAYMENT_REVIEW_REQUIRED');
+ assert.equal(String((await ownedCheckoutPayment(owner,first.checkoutKey)).payment.proofId),id);
+ const otherKey = {...candidate,checkoutKey:randomUUID(),discountCode:undefined};
+ const before = await prepareCheckout(owner,otherKey);
+ await prepareCheckout(owner,{...otherKey,paymentMethod:'cod'});
+ await assert.rejects(prepareCheckout(owner,{...otherKey,discountCode:'STAGEFIXED',expectedQuoteSequence:before.quoteSequence}),error=>error.code==='CHECKOUT_QUOTE_SUPERSEDED');
+ await Product.updateOne({_id:product._id},{$set:{pricePiastres:13000}});
+ const after = await prepareCheckout(owner,{...otherKey,discountCode:'STAGEFIXED'});
+ assert.equal(after.totals.totalPiastres,1000);
+});
+
+test('candidate checks retain the released promotion restrictions and usage rules', async () => {
+ const userId = new mongoose.Types.ObjectId();
+ const otherId = new mongoose.Types.ObjectId();
+ const input = {checkoutKey:randomUUID(),paymentMethod:'cod',governorate:'cairo'};
+ const codes = [
+   ['BAD!',{},'DISCOUNT_INVALID'],
+   ['UNKNOWN',{},'DISCOUNT_UNAVAILABLE'],
+   ['INACTIVE',{active:false},'DISCOUNT_UNAVAILABLE'],
+   ['EXPIRED',{endsAt:new Date(0)},'DISCOUNT_UNAVAILABLE'],
+   ['EXHAUSTED',{usageLimit:1,usedCount:1},'DISCOUNT_UNAVAILABLE'],
+   ['PRODUCT',{productIds:[otherId]},'DISCOUNT_INELIGIBLE'],
+   ['CATEGORY',{categoryIds:[otherId]},'DISCOUNT_INELIGIBLE'],
+   ['PERUSER',{authenticatedOnly:true,perCustomerLimit:1},'DISCOUNT_UNAVAILABLE'],
+ ];
+ for (const [code,options,expected] of codes) {
+   if (!['BAD!','UNKNOWN'].includes(code)) {
+     const row = await DiscountCode.create({code,name:'Fixture restriction',active:true,kind:'fixed',value:100,...options});
+     if (code==='PERUSER') await DiscountRedemption.create({orderId:otherId,discountId:row._id,userId,amountPiastres:100});
+   }
+   const result = await validateCheckoutDiscount(owner,{...input,discountCode:code},userId);
+   assert.equal(result.rejection.code,expected);
+   if (code==='PERUSER') assert.match(result.rejection.message,/usage limit/);
+ }
+ assert.equal(await CheckoutIntent.countDocuments(),0);
+ assert.equal(await DiscountRedemption.countDocuments(),1);
+});
+
+test('two accepted candidates competing for one redemption commit exactly one idempotent order', async () => {
+ const discount = await DiscountCode.create({code:'ONEUSE',name:'Disposable single-use promotion',active:true,kind:'fixed',value:100,usageLimit:1});
+ await addCartItem(other,{productId:String(product._id),quantity:1});
+ const owners = [owner,other];
+ const inputs = owners.map(() => ({checkoutKey:randomUUID(),paymentMethod:'cod',governorate:'cairo',discountCode:discount.code}));
+ for (const [index, who] of owners.entries()) {
+   const candidate = await validateCheckoutDiscount(who,inputs[index]);
+   assert.equal(candidate.totals.discountPiastres,100);
+   await prepareCheckout(who,inputs[index]);
+ }
+ const orders = await Promise.allSettled(owners.map((who,index)=>placeOrder(who,request(inputs[index]))));
+ const winner = orders.findIndex(result=>result.status==='fulfilled');
+ assert.notEqual(winner,-1);
+ assert.equal(orders[1-winner].status,'rejected');
+ const retry = await placeOrder(owners[winner],request(inputs[winner]));
+ assert.equal(retry.id,orders[winner].value.id);
+ assert.equal(await Order.countDocuments(),1);
+ assert.equal(await DiscountRedemption.countDocuments({discountId:discount._id}),1);
+ assert.equal((await DiscountCode.findById(discount._id)).usedCount,1);
+});
 
 test('durable payment intent snapshots authoritative amount, destination and allocation without stock reservation',async()=>{
  const value=await prepared();assert.equal(value.payment.amountPiastres,12000);assert.equal(value.payment.destination,approvedInstaPayDestination);

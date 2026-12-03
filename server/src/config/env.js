@@ -30,6 +30,9 @@ export const env = {
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   sessionSecret: process.env.SESSION_SECRET || '',
   // Both gates remain OFF unless an operator explicitly authorizes launch.
+  signatureExpandedExtrasEnabled: process.env.SIGNATURE_EXPANDED_EXTRAS_ENABLED === 'true',
+  signaturePendingExtrasEnabled: process.env.SIGNATURE_PENDING_EXTRAS_ENABLED === 'true',
+  signaturePendingHoldMinutes: process.env.SIGNATURE_PENDING_HOLD_MINUTES ? Number(process.env.SIGNATURE_PENDING_HOLD_MINUTES) : null,
   checkoutEnabled: process.env.CHECKOUT_ENABLED === 'true' && process.env.COMMERCE_LAUNCH_AUTHORIZED === 'true',
   customRequestsEnabled: requestIntakeSettings(),
 };

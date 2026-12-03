@@ -173,7 +173,25 @@ test('browser security policy defaults to report-only with bounded exact provide
   assert.equal(headers['Referrer-Policy'], 'strict-origin-when-cross-origin');
   assert.match(headers['Permissions-Policy'], /camera=\(\)/);
   assert.ok(browserSecurityHeaders({ BROWSER_CSP_MODE: 'enforce', BROWSER_TRACKING_ALLOWED: 'true' })['Content-Security-Policy'].includes('https://connect.facebook.net'));
-  for (const value of ['*', 'https://user:secret@api.example', 'http://api.example', 'https://api.example/path', 'https://127.0.0.1']) assert.throws(() => browserSecurityHeaders({ BROWSER_API_ORIGINS: value }));
+  for (const value of ['*', 'https://*.example.com', 'https://user:secret@api.example', 'http://api.example', 'https://api.example/path', 'https://127.0.0.1']) assert.throws(() => browserSecurityHeaders({ BROWSER_API_ORIGINS: value }));
+});
+
+test('production candidate permits the exact analytics, public and private upload origins in report-only mode', async () => {
+  const { vars } = JSON.parse(await readFile(path.join(CLIENT_DIRECTORY, 'wrangler.jsonc'), 'utf8'));
+  const headers = browserSecurityHeaders(vars);
+  const directives = Object.fromEntries(headers['Content-Security-Policy-Report-Only'].split('; ').map(directive => {
+    const [name, ...sources] = directive.split(' ');
+    return [name, sources];
+  }));
+  assert.equal(headers['Content-Security-Policy'], undefined);
+  assert.deepEqual(directives['script-src'], ["'self'", 'https://static.cloudflareinsights.com/beacon.min.js/']);
+  const upload = vars.BROWSER_UPLOAD_ORIGINS;
+  assert.ok(/^https:\/\/[a-z0-9][a-z0-9.-]+\.r2\.cloudflarestorage\.com$/.test(upload), 'Expected one exact R2 upload origin');
+  assert.deepEqual(directives['connect-src'], ["'self'", 'https://api.tapandwrap.net', upload]);
+  assert.deepEqual(directives['img-src'], ["'self'", 'data:', 'blob:', 'https://media.tapandwrap.net']);
+  assert.deepEqual(directives['media-src'], ["'self'", 'https://media.tapandwrap.net']);
+  assert.deepEqual(directives['font-src'], ["'self'"]);
+  assert.deepEqual(directives['worker-src'], ["'self'", 'blob:']);
 });
 
 test('boot snapshots reject expired and malformed publication data without trusting index flags alone', () => {

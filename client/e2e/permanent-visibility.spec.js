@@ -114,9 +114,8 @@ test('homepage fallback and Shop render unpriced public Draft and Hold cards wit
     for (const p of products) {
       const card = grid.locator('.catalog-card').filter({ has: page.getByRole('heading', { name: p.name, exact: true }) });
       await expect(card).toContainText('Price on Request');
-      const enquiry = card.getByRole('link', { name: 'Enquire on WhatsApp about ' + p.name });
-      const url = new URL(await enquiry.getAttribute('href'));
-      expect(url.searchParams.get('text')).toContain(p.name); expect(url.searchParams.get('text')).toContain('https://tapandwrap.net' + p.publicPath);
+      await expect(card.getByRole('link', { name: 'View details: ' + p.name })).toHaveAttribute('href', p.publicPath);
+      await expect(card.getByRole('link', { name: /WhatsApp/ })).toHaveCount(0);
       await expect(card.getByRole('button', { name: /Add to Cart/ })).toHaveCount(0);
       await card.scrollIntoViewIfNeeded(); await expect.poll(() => card.locator('img').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
     }

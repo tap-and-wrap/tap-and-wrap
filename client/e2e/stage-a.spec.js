@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { mockCatalog } from './catalog-fixtures.js';
-import { ownerReviews, ownerFeaturedReviews } from '../src/content/owner-confirmed-reviews.js';
+import { ownerReviews } from '../src/content/owner-confirmed-reviews.js';
 
 for (const width of [390, 1440]) test(`Stage A storefront and all reviews at ${width}px`, async ({ page }, info) => {
   const errors=[]; page.on('pageerror', error => errors.push(error.message));
@@ -9,8 +9,8 @@ for (const width of [390, 1440]) test(`Stage A storefront and all reviews at ${w
   await expect(page.getByTestId('ribbon-opening')).toHaveCount(0);
   await expect(page.locator('.studio-hero-picture img')).toBeVisible();
   const first=page.locator('.studio-quotes');
-  await expect(first.locator('.testimonial-card')).toHaveCount(12);
-  expect(await first.locator('.testimonial-card').evaluateAll(nodes=>nodes.map(n=>n.dataset.reviewId))).toEqual(ownerFeaturedReviews.map(r=>r.id));
+  await expect(first.locator('.testimonial-card')).toHaveCount(64);
+  expect(await first.locator('.testimonial-card').evaluateAll(nodes=>nodes.map(n=>n.dataset.reviewId))).toEqual(ownerReviews.map(r=>r.id));
   await page.screenshot({path:info.outputPath('home.png')});
   if(width<1024){
     const opener=page.getByRole('button',{name:'Open menu',exact:true}); await opener.click();
@@ -23,7 +23,7 @@ for (const width of [390, 1440]) test(`Stage A storefront and all reviews at ${w
     await page.screenshot({path:info.outputPath('menu.png')});
     await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(opener).toBeFocused();
   }
-  await page.getByRole('link',{name:'All Customer Reviews',exact:true}).click();
+  await page.getByRole('link',{name:'Read all reviews',exact:true}).click();
   await expect(page.getByRole('heading',{name:'All Customer Reviews'})).toBeVisible();
   const cards=page.locator('.customer-reviews-grid .testimonial-card'); await expect(cards).toHaveCount(64);
   expect(await cards.evaluateAll(nodes=>nodes.map(n=>({id:n.dataset.reviewId,name:n.querySelector('bdi').textContent,text:n.querySelector('blockquote').textContent,language:n.querySelector('blockquote').lang,dir:n.querySelector('blockquote').dir,stars:n.querySelector('[aria-label="5 out of 5 stars"]')!==null})))).toEqual(ownerReviews.map(r=>({id:r.id,name:r.authorLabel,text:r.text,language:r.language,dir:r.language==='ar-EG'?'rtl':'ltr',stars:true})));

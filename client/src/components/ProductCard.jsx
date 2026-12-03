@@ -1,4 +1,3 @@
-import { productEnquiryUrl } from '../utils/contact.js';
 import { productHref } from '../../../shared/product-paths.mjs';
 import { Link } from 'react-router-dom';
 import { useRef, useState } from 'react';
@@ -26,8 +25,6 @@ export default function ProductCard({ product, priority = false, defer = false }
   const outOfStock = approvedPrice && product.businessState === 'out_of_stock';
   const enquiryRequired = !outOfStock && (product.browseOnly === true || !approvedPrice || product.orderingAvailable !== true);
   const orderingAvailable = !enquiryRequired && product.orderingAvailable === true;
-  const enquiryUrl = productEnquiryUrl(product);
-  const action = !orderingAvailable ? 'Sold Out' : product.requiresOptions ? 'Choose Options' : 'Add to Cart';
   const detailUrl = productHref(product);
 
   return (
@@ -48,15 +45,12 @@ export default function ProductCard({ product, priority = false, defer = false }
       <div className="catalog-card-body">
         {product.category?.name && <p className="catalog-card-category">{product.category.name}</p>}
         <h3><Link className="catalog-card-link" to={detailUrl}><span className="catalog-card-title">{product.name}</span></Link></h3>
-        {(product.shortDescription || product.contents?.length > 0) && <p className="catalog-caption">{product.shortDescription || product.contents.map(item => item.label).join(' · ')}</p>}
         <p className="catalog-price">
           <span>{approvedPrice ? formatCatalogPrice(product.pricePiastres) : 'Price on Request'}</span>
         </p>
-        {enquiryRequired ? <a className="catalog-card-action enquiry-action" href={enquiryUrl} target="_blank" rel="noopener noreferrer" aria-label={`Enquire on WhatsApp about ${product.name}`}>Enquire on WhatsApp</a>
-          : !orderingAvailable ? <Link className="catalog-card-action" to={detailUrl} aria-label={`View details: ${product.name}`}>View Details</Link>
+        {!orderingAvailable ? <Link className="catalog-card-action" to={detailUrl} aria-label={`View details: ${product.name}`}>View Details</Link>
           : product.requiresOptions ? <Link className="catalog-card-action" to={detailUrl} aria-label={`Choose Options: ${product.name}`}>Choose Options</Link>
-            : <button type="button" className="catalog-card-action" disabled={cart.pending} aria-label={`Add to Cart: ${product.name}`} onClick={add}>{adding ? <LoadingSpinner label="Adding"/> : action}</button>}
-        {!enquiryRequired && <a className="catalog-card-whatsapp" href={enquiryUrl} target="_blank" rel="noopener noreferrer" aria-label={'Ask on WhatsApp about ' + product.name}>Ask on WhatsApp</a>}
+            : <button type="button" className="catalog-card-action" disabled={cart.pending || adding} aria-label={`Add to Cart: ${product.name}`} onClick={add}>{adding ? <LoadingSpinner label="Adding"/> : 'Add to Cart'}</button>}
       </div>
     </article>
   );

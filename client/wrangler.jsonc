@@ -16,9 +16,10 @@
     "SEO_EXPECTED_PUBLICATION_ID": "",
     "SEO_WITHDRAWN_PATHS": "",
     "BROWSER_CSP_MODE": "report-only",
-    "BROWSER_API_ORIGINS": "",
-    "BROWSER_MEDIA_ORIGINS": "",
-    "BROWSER_UPLOAD_ORIGINS": "",
+    "BROWSER_API_ORIGINS": "https://api.tapandwrap.net",
+    "BROWSER_MEDIA_ORIGINS": "https://media.tapandwrap.net",
+    "BROWSER_UPLOAD_ORIGINS": "https://tapandwrap-private.1a21f811d0e9d7957072dadc5c16f628.r2.cloudflarestorage.com",
+    "BROWSER_CLOUDFLARE_ANALYTICS_ALLOWED": "true",
     "BROWSER_TRACKING_ALLOWED": "false"
   }
 }

@@ -104,12 +104,14 @@ async function quoteCartCore(owner, { session, strict = false, workingCart } = {
 export async function cartResponse(owner) {
   const quote = await quoteCart(owner);
   const items = quote.items.map(item => isEngravingKind(item.kind) ? item.valid ? publicEngravingLine(item) : item : item.kind === 'gift_box_v2' ? publicGiftBoxCartLine(item) : publicCartLine(item));
+  const pendingRows = items.reduce((count, item) => count + (item.addOnItems || []).filter(extra => extra.priceState === 'pending').length, 0);
+  const checkoutIssue = pendingRows > 20 ? 'Your cart has more than 20 pending-price choices. Edit extras on any gift to remove some before checkout.' : null;
   const hasEngraving = items.some(item => isEngravingKind(item.kind));
   const mixedCheckout = hasEngraving && items.some(item => !isEngravingKind(item.kind));
   const hasGifts = items.some(item => item.kind === 'gift_box_v2');
   const paths = await attachProductPaths(items.filter(item => item.kind === 'product' && item.slug).map(item => ({ _id: item.productId, slug: item.slug })));
   const byProduct = new Map(paths.map(product => [String(product._id), product.publicPath]));
-  return { cart: { items: items.map(item => item.kind === 'product' && item.slug && byProduct.get(String(item.productId)) ? { ...item, publicPath: byProduct.get(String(item.productId)) } : item), subtotalPiastres: quote.subtotalPiastres, quantity: quote.quantity }, mixedCheckout, checkoutEnabled: env.checkoutEnabled === true && items.every(item => item.valid) && (!hasEngraving || env.engravingEnabled === true) && (!hasGifts || giftBoxRuntimeCommerceOpen(env) && items.filter(item => item.kind === 'gift_box_v2').every(item => item.checkoutAllowed === true)), giftBoxCheckoutBlocked: hasGifts && (!giftBoxRuntimeCommerceOpen(env) || items.some(item => item.kind === 'gift_box_v2' && item.checkoutAllowed !== true)),
+  return { cart: { items: items.map(item => item.kind === 'product' && item.slug && byProduct.get(String(item.productId)) ? { ...item, publicPath: byProduct.get(String(item.productId)) } : item), subtotalPiastres: quote.subtotalPiastres, quantity: quote.quantity, ...(checkoutIssue ? { checkoutIssue } : {}) }, mixedCheckout, checkoutEnabled: !checkoutIssue && env.checkoutEnabled === true && items.every(item => item.valid) && (!hasEngraving || env.engravingEnabled === true) && (!hasGifts || giftBoxRuntimeCommerceOpen(env) && items.filter(item => item.kind === 'gift_box_v2').every(item => item.checkoutAllowed === true)), giftBoxCheckoutBlocked: hasGifts && (!giftBoxRuntimeCommerceOpen(env) || items.some(item => item.kind === 'gift_box_v2' && item.checkoutAllowed !== true)),
     // A UI scope identifier only, never an authorization credential or raw owner.
     checkoutOwnerKey: createHash('sha256').update(`checkout-context:${owner}`).digest('hex') };
 }
@@ -152,6 +154,16 @@ export function addOnStockErrors(lines) {
     }
   }
   return new Set([...demand.values()].filter(row => row.quantity > row.limit).flatMap(row => [...row.ids]));
+}
+
+function pendingChoiceCount(items) {
+  return items.reduce((total, line) => total + (line.addOns || []).filter(extra => extra.priceState === 'pending').length, 0);
+}
+
+function checkPendingChoiceIncrease(items, previous) {
+  const current = pendingChoiceCount(items);
+  if (current > 20 && current > previous) throw commerceError(409, 'PENDING_EXTRAS_LIMIT',
+    'An order can include 20 pending-price choices. Edit extras in your cart to make room. Your saved selections are unchanged.');
 }
 
 function addOnEditData(line) {
@@ -214,6 +226,7 @@ export async function addCartItem(owner, raw, { onAdded } = {}) {
     if (isEngravingKind(kind) && await Order.exists({ owner, 'lines.engraving.specification.itemKey': input.specification.itemKey }).session(session).maxTimeMS(3000)) throw commerceError(409, 'ENGRAVING_ITEM_ORDERED', 'This physical-item key already belongs to an order. Start a new engraving for another item.');
     const giftContext = kind === 'gift_box_v2' ? await createGiftBoxCartPricingContext([...cart.items, input], { session, owner, cartId: cart._id }) : null;
     const quote = isEngravingKind(kind) ? await quoteEngravingLine(input, owner, { session, fence: true }) : kind === 'gift_box_v2' ? quoteGiftBoxCartLine(input, giftContext, { stored: false }) : { ...await quoteCartLine(input, owner, { session }), kind: 'product' };
+    const previousPending = pendingChoiceCount(cart.items);
     added = { kind, ...(kind === 'product' ? { productId: quote.productId, slug: quote.slug } : {}), quantity: input.quantity, unitPricePiastres: quote.unitPricePiastres, customized: Boolean(quote.customization) };
     if (input.replaceLineId) {
       const index = cart.items.findIndex(item => item.id === input.replaceLineId && item.kind === kind && (input.photoSelection ? !item.productEngraving && String(item.productId) === input.productId : item.specification.itemKey === input.specification.itemKey));
@@ -236,6 +249,7 @@ export async function addCartItem(owner, raw, { onAdded } = {}) {
     }
     if (kind === 'gift_box_v2') await validateGiftLines(cart.items, session, giftContext, owner, cart._id);
     await attachUploadsToCart(quote.uploadIds, owner, cart._id, { session });
+    checkPendingChoiceIncrease(cart.items, previousPending);
     await validateAddOnDemand(cart, owner, session, existing?.id || newId);
     if (input.operationKey) cart.addOperations.push({ key: input.operationKey, requestHash });
   });
@@ -269,7 +283,9 @@ export async function updateCartAddOns(owner, id, addOns, expectedToken) {
     const quote = { ...await quoteCartLine({ ...item.toObject(), addOns }, owner, { session }), kind: 'product' };
     const identical = cart.items.find(line => line.id !== id && sameLine(line, quote));
     if (identical) throw commerceError(409, 'CART_EDIT_CONFLICT', 'An identical gift is already in your cart. Adjust its quantity or keep this gift distinct.');
+    const previousPending = pendingChoiceCount(cart.items);
     cart.items[index] = storedLine(quote, id);
+    checkPendingChoiceIncrease(cart.items, previousPending);
     await validateAddOnDemand(cart, owner, session, id);
   });
   return cartResponse(owner);

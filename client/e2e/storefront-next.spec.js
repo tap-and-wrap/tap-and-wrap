@@ -90,7 +90,7 @@ test('Customize reuses the two approved film cards with links and reduced-motion
   await mockCatalog(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/customize');
-  const cards = page.locator('.customize-service-grid .home-service-card');
+  const cards = page.locator('.studio-services .home-service-card');
   await expect(cards).toHaveCount(2);
   await expect(page.locator('main .service-card')).toHaveCount(0);
   await expect(cards.nth(0).getByRole('link')).toHaveAttribute('href', '/customize/gift-box');

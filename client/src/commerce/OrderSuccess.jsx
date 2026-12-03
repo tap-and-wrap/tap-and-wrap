@@ -16,8 +16,9 @@ export default function OrderSuccess({ order }) {
     <header><span className="order-success-check"><Check size={28} aria-hidden="true"/></span><h1>Thank you for your order!</h1><p className="order-success-number">Order #{order.orderNumber}</p><p>We&apos;ve received your order.</p><RequestedDelivery delivery={order.delivery}/></header>
     <section className="order-success-card" aria-label="Order summary"><h2>Your order</h2>
       <ul>{(order.lines || []).map((line, index) => <li key={line.id || index}><span>{line.kind === 'gift_box_v2' ? 'Gift Box' : line.name}<small>Quantity: {line.quantity}</small></span><strong>{money(line.lineTotalPiastres)}</strong></li>)}</ul>
-      <dl><div><dt>Delivery</dt><dd>{order.shipping?.state === 'accepted' ? 'Agreed with the store' : 'Confirmed separately'}</dd></div><div className="commerce-total"><dt>Order total</dt><dd>{money(order.accounting?.agreedTotalPiastres ?? order.totals?.totalPiastres)}</dd></div></dl>
+      <dl><div><dt>Delivery</dt><dd>{order.shipping?.state === 'accepted' ? 'Agreed with the store' : 'Confirmed separately'}</dd></div><div className="commerce-total"><dt>{order.pendingExtrasVersion ? 'Confirmed checkout total' : 'Order total'}</dt><dd>{money(order.pendingExtrasVersion ? order.totals?.totalPiastres : order.accounting?.agreedTotalPiastres ?? order.totals?.totalPiastres)}</dd></div></dl>
       <div className="order-success-payment"><strong>{payment}</strong><p>{description}</p></div>
+      {order.pendingExtrasVersion && <p>The store will confirm pending item prices and any unpriced delivery on WhatsApp. Agreed charges may be collected together with delivery.</p>}
     </section>
     <div className="order-success-actions"><Link className="button button-primary" to={`/orders/${order.id || order._id}`}>Track Order</Link><Link className="button button-secondary" to="/shop">Continue Shopping</Link></div>
   </main>;

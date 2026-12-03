@@ -32,16 +32,26 @@ test('signature product keeps gallery order, full image keyboard controls and co
   const bounds = await dialog.boundingBox();
   await page.mouse.click(bounds.x / 2, bounds.y + 20);
   await expect(dialog).toHaveCount(0);
+  await page.getByText("What's inside",{exact:true}).click();
   await expect(page.getByText('Fixture roses')).toBeVisible();
   await page.getByLabel('Gift message').fill('أهلاً\nمع الحب');
-  await page.getByRole('checkbox', { name: extra.name }).check();
-  await page.getByLabel('Quantity per box for Fixture chocolates').selectOption('2');
+  const extrasTrigger = page.getByRole('button', { name: 'Choose your extras' });
+  await extrasTrigger.click();
+  const extrasDialog = page.getByRole('dialog', { name: 'Choose your extras' });
+  await extrasDialog.getByRole('button', { name: 'Add one ' + extra.name }).click();
+  await page.keyboard.press('Escape');
+  await expect(extrasTrigger).toBeFocused();
+  await extrasTrigger.click();
+  await expect(extrasDialog.getByLabel('Per box for ' + extra.name)).toHaveText('0');
+  await extrasDialog.getByRole('button', { name: 'Add one ' + extra.name }).click();
+  await extrasDialog.getByRole('button', { name: 'Add one ' + extra.name }).click();
+  await extrasDialog.getByRole('button', { name: 'Save extras' }).click();
   await expect(page.getByText('Estimated total')).toBeVisible();
   const options = page.getByRole('form', { name: 'Product options' });
   await expect(options.getByRole('button', { name: 'Add to Cart' })).toBeEnabled();
   await expect(options.getByRole('link', { name: 'Ask on WhatsApp' })).toHaveAttribute('href', /wa\.me/);
   await expect(options.getByRole('button', { name: 'Add Engraving' })).toHaveCount(0);
-  for (const width of [320, 390, 440, 768, 1440]) {
+  for (const width of [320, 390, 440, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 860 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
@@ -126,7 +136,7 @@ test('checkout uses canonical date choices and confirms a request after COD subm
   await page.getByLabel('Delivery option').selectOption('scheduled');
   await page.getByLabel('Requested date').selectOption('2026-12-04');
   await expect(page.getByLabel('Requested date').locator('option')).toHaveCount(2);
-  for (const width of [320, 390, 440, 768, 1440]) {
+  for (const width of [320, 390, 440, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 860 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }

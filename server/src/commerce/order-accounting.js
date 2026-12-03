@@ -1,3 +1,4 @@
+import { isPendingMerchandise, presentPendingCharge, updatePendingCharge, remainingInventoryClaims } from './pending-extras.js';
 import { allPaymentMethods } from '../../../shared/order-payment-policy.mjs';
 import { groupedOrder, groupedAccountingSummary, groupedPaymentState, groupAuthorized } from './payment-groups.js';
 import { engravingCollectionAllowed, isEngravingOrder, requireCollectionAuthorization } from '../engraving/payment-policy.js';
@@ -52,7 +53,11 @@ export function accountingSummary(order, settlements = []) {
 export async function orderAccounting(order, { admin = false, session } = {}) {
   if (![1, 2].includes(order.accountingVersion)) return null;
   const entries = await OrderSettlement.find({ orderId: order._id }).session(session || null).sort({ createdAt: 1, _id: 1 }).lean().maxTimeMS(3000);
-  return { ...accountingSummary(order, entries), settlements: entries.map(entry => ({ id: String(entry._id), direction: entry.direction, scope: entry.scope, amountPiastres: entry.amountPiastres, method: entry.method, createdAt: entry.createdAt,
+  const summary = accountingSummary(order, entries);
+  if (admin && order.pendingExtrasVersion) summary.charges = summary.charges.map(charge => ({
+    ...charge, ...presentPendingCharge(order.charges.find(item => item.id === charge.id), true),
+  }));
+  return { ...summary, settlements: entries.map(entry => ({ id: String(entry._id), direction: entry.direction, scope: entry.scope, amountPiastres: entry.amountPiastres, method: entry.method, createdAt: entry.createdAt,
     allocations: (entry.allocations || []).map(part => ({ scope: part.scope, amountPiastres: part.amountPiastres })), reducePayable: Boolean(entry.reducePayable),
     ...(admin ? { reference: entry.reference, reason: entry.reason, refundOf: entry.refundOf ? String(entry.refundOf) : null } : {}) })) };
 }
@@ -83,21 +88,40 @@ export async function mutateOrderAccounting(id, owner, input, actor) {
       if (input.action === 'request_cancel' && order.cancellationRequestedAt) { result = order.toObject(); return; }
       if (groupedOrder(order) && input.action === 'submit_proof' && order.proofHistory.some(entry => String(entry.uploadId) === input.uploadId && entry.scope !== input.scope)) fail('This proof already belongs to another payment obligation.');
       if (input.action === 'submit_proof' && order.proofHistory.some(entry => String(entry.uploadId) === input.uploadId)) { result = order.toObject(); return; }
+      const pendingAction = input.action.startsWith('pending_');
+      const pendingOperationHash = pendingAction ? fingerprint(input) : null;
+      if (pendingAction) {
+        const previous = order.history.find(event => event.operationKey === input.operationKey);
+        if (previous) {
+          if (previous.requestHash !== pendingOperationHash) fail('The operation key belongs to another pending item change.');
+          result = order.toObject(); return;
+        }
+      }
       if (order.revision !== input.revision) throw commerceError(409, 'ORDER_CHANGED', 'Reload the order before saving.');
       const charges = order.charges.map(charge => ({ ...charge }));
       if (isEngravingOrder(order) && input.action === 'quote_charge' && (input.chargeId ? charges.find(charge => charge.id === input.chargeId)?.kind !== 'shipping' : input.kind !== 'shipping')) fail('Standalone engraving permits separately agreed logistics charges only. Engraving options never add to the service price.');
+      const pendingCharge = charges.find(charge => charge.id === input.chargeId && isPendingMerchandise(charge));
+      if (pendingCharge && ['quote_charge', 'accept_charge'].includes(input.action)) fail('Use the pending merchandise controls for this charge.');
       const closed = ['cancelled', 'returned', 'delivery_failed'].includes(order.fulfillmentState);
       const now = new Date();
       let groupProof;
+      const combinedPendingCash = order.pendingExtrasVersion && input.action === 'collection' && input.scope === 'all_agreed';
+      if (combinedPendingCash) {
+        const financial = accountingSummary(order, entries);
+        if (closed || input.method !== 'cod' || !input.reconciled || financial.unresolvedCharges
+          || !['out_for_delivery', 'delivered', 'delivery_failed'].includes(order.merchandiseFulfillment))
+          fail('Resolve the outstanding charges and record cash only after dispatch and actual collection.');
+      }
       const checkoutCombined = groupedOrder(order) && input.action === 'collection' && input.scope === 'checkout' && order.checkoutPayment;
       if (checkoutCombined) {
         const financial = accountingSummary(order, entries), proof = [...order.proofHistory].reverse().find(value => value.scope === 'checkout');
-        if (closed || input.method !== 'instapay' || !proof || proof.state !== 'submitted'
+        const reconcileClosed = closed && order.pendingExtrasVersion && input.exceptionConfirmed && input.reconciled && input.reason;
+        if ((closed && !reconcileClosed) || input.method !== 'instapay' || !proof || proof.state !== 'submitted'
           || input.amountPiastres !== order.checkoutPayment.amountPiastres || entries.some(entry => String(entry.proofUploadId) === String(proof.uploadId))
-          || order.checkoutPayment.allocations.some(part => { const group = financial.groups.find(group => group.id === part.scope); return !group?.authorized || group.method !== 'instapay' || group.outstandingPiastres !== part.amountPiastres; })) fail('Reconcile the exact combined checkout transfer before recording it. Changed or partially collected obligations require specialist review.');
+          || order.checkoutPayment.allocations.some(part => { const group = financial.groups.find(group => group.id === part.scope); return !group || !reconcileClosed && !group.authorized || group.method !== 'instapay' || group.outstandingPiastres !== part.amountPiastres; })) fail('Reconcile the exact combined checkout transfer before recording it. Changed or partially collected obligations require specialist review.');
         groupProof = proof;
       }
-      if (!checkoutCombined && groupedOrder(order) && ['submit_proof', 'collection'].includes(input.action)) {
+      if (!checkoutCombined && !combinedPendingCash && groupedOrder(order) && ['submit_proof', 'collection'].includes(input.action)) {
         const financial = accountingSummary(order, entries);
         const obligation = input.action === 'submit_proof' && input.scope === 'checkout' && order.checkoutPayment && financial.groups.every(group => group.authorized && group.method === 'instapay' && order.checkoutPayment.allocations.some(part => part.scope === group.id && part.amountPiastres === group.outstandingPiastres)) ? {authorized:true,method:'instapay'} : financial.groups.find(group => group.id === input.scope) || financial.charges.find(charge => charge.id === input.scope && charge.state === 'accepted');
         if (closed || !obligation || !obligation.authorized) fail('This payment obligation is not authorized for collection.');
@@ -119,7 +143,13 @@ export async function mutateOrderAccounting(id, owner, input, actor) {
       }
 
       let event = 'order_updated', publicReason = '', proofIds;
-      if (input.action === 'quote_charge') {
+      if (pendingAction) {
+        if (!pendingCharge || !order.pendingExtrasVersion || closed || order.restockedAt
+          || !['received', 'confirmed', 'preparing'].includes(order.merchandiseFulfillment))
+          fail('This pending item cannot be changed in its current fulfillment state.');
+        if (input.action === 'pending_accept' && input.customerConfirmed !== true) fail('Record actual WhatsApp agreement before accepting the price.');
+        await updatePendingCharge(pendingCharge, input, actor, now, session);
+      } else if (input.action === 'quote_charge') {
         if (closed || ['out_for_delivery', 'delivered'].includes(order.fulfillmentState)) fail('Charges cannot be changed after dispatch or closure.');
         let charge = charges.find(value => value.id === input.chargeId);
         if (!charge) {
@@ -194,10 +224,11 @@ export async function mutateOrderAccounting(id, owner, input, actor) {
           let remaining = input.amountPiastres; allocations = [];
           for (const scope of scopes) {
             if (!remaining) break;
-            if (scope.method !== input.method && !input.exceptionConfirmed) continue;
+            if (scope.method !== input.method && (combinedPendingCash || !input.exceptionConfirmed)) continue;
             const amountPiastres = Math.min(remaining, scope.due);
             if (amountPiastres) { allocations.push({ scope: scope.scope, amountPiastres }); remaining -= amountPiastres; }
           }
+          if (remaining && combinedPendingCash) fail('The collection exceeds the outstanding agreed cash charges.');
           if (remaining && input.method !== order.paymentMethod && !input.exceptionConfirmed) fail('Unallocated excess uses a different method; explicitly reconcile it as an exception.');
           if (remaining) allocations.push({ scope: 'merchandise', amountPiastres: remaining }); // Explicit overpayment credit remains visible.
           allocations = [...allocations.reduce((parts, part) => {
@@ -228,18 +259,25 @@ export async function mutateOrderAccounting(id, owner, input, actor) {
         if (order.paymentMethod === 'instapay' && !input.reconciled) fail('Reconcile potentially received transfers before cancellation.');
         if (order.fulfillmentState === 'preparing' || groupedOrder(order) && order.merchandiseFulfillment && order.merchandiseFulfillment !== 'received') {
           if (!input.inspected || input.quantities?.length !== order.inventoryClaims.length) fail('Work has started. Inspect and record the actual resellable units before cancellation.');
-          const claims = order.inventoryClaims.map((claim, index) => {
+          const claims = remainingInventoryClaims(order).map((claim, index) => {
             const quantity = input.quantities[index];
             if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > claim.quantity) fail('Use actual resellable quantities within the allocated stock.');
             if (claim.kind === 'gift_box_component' && claim.mode !== 'tracked' && quantity !== 0) fail('Made-to-order items and ribbons have no numeric consumed stock to restore.');
             return { ...claim, quantity };
           });
           const returned = { inventoryClaims: claims, restockedAt: null }; await restockInventory(returned, session); order.restockedAt = returned.restockedAt;
-        } else await restockInventory(order, session);
+        } else {
+          const returned = { inventoryClaims: remainingInventoryClaims(order), restockedAt: order.restockedAt };
+          await restockInventory(returned, session); order.restockedAt = returned.restockedAt;
+        }
+        if (order.pendingExtrasVersion) for (const charge of charges.filter(isPendingMerchandise)) {
+          if (charge.state !== 'accepted' && charge.state !== 'removed') charge.state = 'removed';
+          if (charge.reservation.state !== 'released') charge.reservation = { ...charge.reservation, state: 'closed', closedAt: now };
+        }
         order.fulfillmentState = 'cancelled'; event = 'cancelled'; publicReason = input.publicReason || 'Order cancelled after review. Contact the store about any refund reconciliation.';
       } else if (input.action === 'inventory_return') {
         if (!['returned', 'delivery_failed'].includes(groupedOrder(order) && order.merchandiseFulfillment ? order.merchandiseFulfillment : order.fulfillmentState) || order.restockedAt || !input.inspected || input.quantities?.length !== order.inventoryClaims.length) fail('Inspect returned goods and record every inventory claim before reconciliation.');
-        const claims = order.inventoryClaims.map((claim, index) => {
+        const claims = remainingInventoryClaims(order).map((claim, index) => {
           const quantity = input.quantities[index];
           if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > claim.quantity) fail('Return quantities cannot exceed the original allocated quantities.');
           if (claim.kind === 'gift_box_component' && claim.mode !== 'tracked' && quantity !== 0) fail('Made-to-order items and ribbons have no numeric consumed stock to restore.');
@@ -259,10 +297,12 @@ export async function mutateOrderAccounting(id, owner, input, actor) {
       } else fail('Unsupported accounting operation.');
       if (groupedOrder(order)) { const latest = new Map(order.proofHistory.map(proof => [proof.scope, proof])); order.proofReviewRequired = [...latest.values()].some(proof => proof.state === 'submitted'); }
       if (groupedOrder(order)) { order.charges = charges; order.paymentState = groupedPaymentState(order, accountingSummary(order, entries)); }
-      const changedCharge = ['quote_charge', 'accept_charge'].includes(input.action) ? charges.find(charge => charge.id === input.chargeId) || charges.at(-1) : null;
-      const history = { at: now, event, actor: admin ? `admin:${actor._id}` : 'customer', publicReason,
+      const changedCharge = pendingCharge || (['quote_charge', 'accept_charge'].includes(input.action) ? charges.find(charge => charge.id === input.chargeId) || charges.at(-1) : null);
+      const history = { at: now, event,
+        ...(pendingAction ? { operationKey: input.operationKey, requestHash: pendingOperationHash } : {}), actor: admin ? `admin:${actor._id}` : 'customer', publicReason,
         ...(admin ? { internalNote: input.reason || '', actionDetails: { action: input.action, chargeId: changedCharge?.id || input.chargeId,
           amountPiastres: changedCharge ? changedCharge.amountPiastres : input.amountPiastres, quotationVersion: changedCharge?.quotationVersion,
+          unitPricePiastres: changedCharge?.unitPricePiastres, reservation: changedCharge?.reservation,
           collectionMethod: changedCharge?.collectionMethod, allowedPaymentMethods: changedCharge?.allowedPaymentMethods,
           pricing: changedCharge?.pricing, accepted: input.accepted, acceptanceChannel: changedCharge?.acceptanceChannel, codAuthorized: input.codAuthorized,
           quantities: input.quantities, allocations: input.allocations, reducePayable: input.reducePayable, exceptionConfirmed: input.exceptionConfirmed } } : {}) };

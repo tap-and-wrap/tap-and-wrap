@@ -67,12 +67,12 @@ test('Product HTML selects the attested responsive primary image and falls back 
 
 test('curated content renders in the canonical product and discovery pages without indexing filter combinations', () => {
   const row = { ...product, shortDescription: 'Pink flowers in a round hatbox.',
-    occasionSlugs: ['birthday'], contents: [{ label: 'Flowers', quantity: null }, { label: 'Cards', quantity: 2 }] };
+    occasionSlugs: ['birthday'], contents: [{ label: 'Flowers', quantity: null }, { label: 'Cards', quantity: 2 }, { label: 'Ribbon', quantity: 1 }] };
   const input = catalog({ products: [row], occasions: [{ slug: 'birthday', name: 'Birthday' }, { slug: 'empty', name: 'Empty' }] });
   const plan = buildSeoPlan({ catalog: input, siteOrigin: origin, publish: true });
   const detail = plan.routes.get('/products/fixture-product');
   assert.equal(detail.description, row.shortDescription);
-  assert.match(detail.body, /<li>Flowers<\/li><li>2 &times; Cards<\/li>/);
+  assert.match(detail.body, /<li>Flowers<\/li><li>2 &times; Cards<\/li><li>1 &times; Ribbon<\/li>/);
   assert.match(detail.body, /width="900" height="900" loading="eager".*fetchpriority="high"/);
   assert.match(plan.routes.get('/shop').body, /collection=all&amp;occasion=birthday/);
   assert.doesNotMatch(plan.routes.get('/shop').body, /occasion=empty/);

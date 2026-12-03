@@ -207,18 +207,12 @@ test('product-card links and buttons have visible boundaries, readable states an
   });
   await expect(actions.nth(0)).toHaveText('Add to Cart');
   await expect(actions.nth(1)).toHaveText('Choose Options');
-  // Unavailable products remain browsable but cannot be added to cart.
-  // The current enquiry-first policy offers WhatsApp with the canonical product URL.
-  const enquiryAction = actions.nth(2);
-  await expect(enquiryAction).toHaveText('Enquire on WhatsApp');
-  await expect(enquiryAction).toHaveAttribute('aria-label', 'Enquire on WhatsApp about Fixture Gift 03');
-  await expect(enquiryAction).toHaveAttribute('target', '_blank');
-  await expect(enquiryAction).toHaveAttribute('rel', /noopener.*noreferrer/);
-  const enquiryHref = new URL(await enquiryAction.getAttribute('href'));
-  expect(enquiryHref.origin).toBe('https://wa.me');
-  expect(enquiryHref.pathname).toBe('/201508216472');
-  expect(enquiryHref.searchParams.get('text')).toContain('Fixture Gift 03');
-  expect(enquiryHref.searchParams.get('text')).toContain('https://tapandwrap.net/products/fixture-gift-3');
+  // Unavailable products remain browsable through the canonical product page.
+  const detailsAction = actions.nth(2);
+  await expect(detailsAction).toHaveText('View Details');
+  await expect(detailsAction).toHaveAttribute('aria-label', 'View details: Fixture Gift 03');
+  await expect(detailsAction).toHaveAttribute('href', '/products/fixture-gift-3');
+  await expect(detailsAction).not.toHaveAttribute('target', '_blank');
   await expect(page.locator('.catalog-card').nth(2).getByRole('link', { name: 'Fixture Gift 03', exact: true }))
     .toHaveAttribute('href', '/products/fixture-gift-3');
   await expect(page.locator('.catalog-card').nth(2).locator('button')).toHaveCount(0);
