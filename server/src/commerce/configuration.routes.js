@@ -156,7 +156,12 @@ publicConfigurationRoutes.get('/shipping', wrap(async (req, res) => {
   const configuration = await ShippingConfig.findOne({ key: 'egypt-v1' }).lean().maxTimeMS(3000);
   const cairo = shippingForGovernorate('cairo', configuration);
   const other = shippingForGovernorate('alexandria', configuration);
-  respond(res, { governorates: GOVERNORATES, rates: { cairoGizaPiastres: cairo.shippingPiastres, otherGovernoratesPiastres: other.shippingPiastres } });
+  const rules = configuration?.deliveryRules;
+  respond(res, {
+    governorates: GOVERNORATES,
+    rates: { cairoGizaPiastres: cairo.shippingPiastres, otherGovernoratesPiastres: other.shippingPiastres },
+    deliveryOptions: { sameDay: !rules || rules.sameDay, tomorrow: !rules || rules.tomorrow, scheduled: !rules || rules.scheduled },
+  });
 }));
 
 async function listConfiguration(Model, req, { fields, filters = {} } = {}) {

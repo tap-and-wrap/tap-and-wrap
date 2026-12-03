@@ -152,7 +152,7 @@ function productImage(product, size, loading) {
 
 function productContents(product) {
   if (!product.contents.length) return '';
-  return `<h2>What's inside</h2><ul>${product.contents.map(({ label, quantity }) => `<li>${quantity > 1 ? quantity + ' &times; ' : ''}${escapeHtml(label)}</li>`).join('')}</ul>`;
+  return `<h2>What's inside</h2><ul>${product.contents.map(({ label, quantity }) => `<li>${Number.isInteger(quantity) && quantity > 0 ? quantity + ' &times; ' : ''}${escapeHtml(label)}</li>`).join('')}</ul>`;
 }
 
 function productCards(products, emptyMessage = 'No eligible products are included in this approved export.') {

@@ -25,7 +25,7 @@ for (const role of [null, 'customer', 'admin']) for (const width of [320, 360, 3
       await trigger.click();
       const drawer = page.getByRole('dialog', { name: 'Main menu' });
       const entry = drawer.locator('.drawer-account a').first();
-      await expect(entry).toHaveText(role === 'admin' ? 'Dashboard' : role ? 'My Account' : 'Sign In');
+      await expect(entry).toHaveText(role === 'admin' ? 'Dashboard' : role ? 'My Orders' : 'Sign In');
       await expect(entry.locator('svg')).toHaveClass(/lucide-user-round/);
       await expect(entry.locator('svg')).toBeVisible();
       await expect(drawer.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);

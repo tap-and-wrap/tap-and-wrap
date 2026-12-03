@@ -42,7 +42,7 @@ export default function OccasionTiles({ items }) {
     </Link>;
   }
   if (!items.length) return null;
-  return <><div className="occasion-grid">{items.map(item => <div key={item.slug}>{tile(item)}</div>)}</div>
+  return <><div className="occasion-grid" data-count={items.length}>{items.map(item => <div key={item.slug}>{tile(item)}</div>)}</div>
     <div className="occasion-carousel" role="region" aria-roledescription="carousel" aria-label="Shop by occasion"
       onKeyDown={event => { if (['ArrowLeft','ArrowRight'].includes(event.key)) { event.preventDefault(); select(active + (event.key === 'ArrowRight' ? 1 : -1)); } }}>
       <div className="occasion-stage" ref={stage} tabIndex={-1} aria-label="Occasion cards"
@@ -57,9 +57,9 @@ export default function OccasionTiles({ items }) {
         })}
       </div>
       {items.length > 1 && <div className="occasion-controls">
-        <button type="button" aria-label="Previous occasion" onClick={() => select(active - 1)}><ChevronLeft/></button>
+        <button type="button" className="studio-carousel-arrow" aria-label="Previous occasion" onClick={() => select(active - 1)}><ChevronLeft size={22} aria-hidden="true"/></button>
         <div className="occasion-indicators" ref={indicators}>{items.map((item,i) => <button key={item.slug} type="button" aria-label={'Show ' + item.name} aria-current={i === active || undefined} onClick={() => select(i)}/>)}</div>
-        <button type="button" aria-label="Next occasion" onClick={() => select(active + 1)}><ChevronRight/></button>
+        <button type="button" className="studio-carousel-arrow" aria-label="Next occasion" onClick={() => select(active + 1)}><ChevronRight size={22} aria-hidden="true"/></button>
       </div>}
       <span className="storefront-sr-only" aria-live="polite">{items[active].name}, {active + 1} of {items.length}</span>
     </div></>;

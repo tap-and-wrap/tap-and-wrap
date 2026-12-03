@@ -2,11 +2,11 @@ import { test, expect } from '@playwright/test';
 import { mockCatalog } from './catalog-fixtures.js';
 import { approvedFaqFallback } from '../src/content/final-faq.js';
 
-test('all twelve confirmed testimonials remain readable with reduced motion',async ({page}) => {
+test('all 64 confirmed testimonials remain readable with reduced motion',async ({page}) => {
   await mockCatalog(page);await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/');
   const quotes=page.locator('.studio-quotes');
-  await expect(quotes.locator('figure')).toHaveCount(12);
-  await expect(quotes.locator('[aria-label="5 out of 5 stars"]')).toHaveCount(12);
+  await expect(quotes.locator('figure')).toHaveCount(64);
+  await expect(quotes.locator('[aria-label="5 out of 5 stars"]')).toHaveCount(64);
   await quotes.focus();await expect(quotes).toBeFocused();
   await expect(quotes).toHaveCSS('animation-name','none');
 });

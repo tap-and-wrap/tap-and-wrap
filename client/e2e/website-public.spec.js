@@ -31,8 +31,8 @@ test('homepage orders actual sections and displays only approved fixture content
   await expect(page.getByRole('heading', { level: 1 })).toHaveText("Gifts they'll remember, wrapped by hand.");
   await expect(page.locator('.signature-grid > article')).toHaveCount(4);
   const headings = await page.locator('main h2').allTextContents();
-  expect(headings).toEqual(['Shop by occasion','Signature boxes','Build Your Gift Box','Laser Engraving','More gifts to discover','What our customers say','Delivery, payment & help']);
-  await expect(page.locator('.studio-quotes').locator('figure')).toHaveCount(12);
+  expect(headings).toEqual(['Shop by occasion','Signature boxes','Build Your Gift Box','Laser Engraving','What our customers say','Frequently asked questions']);
+  await expect(page.locator('.studio-quotes').locator('figure')).toHaveCount(64);
   await expect(page.getByText('Approved review fixture only.')).toHaveCount(0);
   await expect(page.getByText('Is this a real merchant claim?')).toHaveCount(0);
   await page.getByRole('button', { name: 'How do I place an order?' }).click();
@@ -159,10 +159,12 @@ test('email verification is single explicit interaction, never an automatic effe
   expect(calls).toHaveLength(1);
 });
 
-test('customer account offers real logout and honest unavailable verification', async ({ page }) => {
+test('customer account keeps confirmed logout without requesting verification status', async ({ page }) => {
   const fixture = await mockCommerce(page, { role: 'customer' });
   await page.goto('/my-orders');
-  await expect(page.getByRole('button', { name: 'Send verification link' })).toBeDisabled();
+  await expect(page.getByRole('link', { name: 'Reset password' })).toHaveAttribute('href', '/forgot-password');
+  await expect(page.getByRole('button', { name: 'Send verification link' })).toHaveCount(0);
+  expect(fixture.calls.some(call => call.path === '/auth/account-status')).toBe(false);
   expect(fixture.calls.some(call => call.path === '/auth/request-verification')).toBe(false);
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   expect(fixture.calls.some(call => call.path === '/auth/logout')).toBe(false);

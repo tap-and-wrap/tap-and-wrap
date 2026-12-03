@@ -15,13 +15,13 @@ import { Upload } from '../src/models/Upload.js';
 import { ShippingConfig } from '../src/models/ShippingConfig.js';
 import { FIXED_COMPONENTS } from '../../shared/gift-box/definitions.mjs';
 import { addCartItem, addOnStockErrors, cartResponse, readCart, updateCartAddOns, updateCartQuantity } from '../src/commerce/cart.js';
-import { confirmOrderDelivery, prepareCheckout, placeOrder } from '../src/commerce/orders.js';
+import { changeOrderState, confirmOrderDelivery, prepareCheckout, placeOrder } from '../src/commerce/orders.js';
 import { createMemoryStorage, setStorageForTests } from '../src/commerce/storage.js';
 import { signUpload, completeUpload } from '../src/commerce/uploads.js';
 import { prepareCheckoutPayment, ownedCheckoutPayment, submitCheckoutPaymentProof } from '../src/commerce/checkout-payment.js';
-import { publicSignatureAddOns, saveAddOnSettings, signatureAddOnPolicy } from '../src/commerce/signature-add-ons.js';
+import { discoverSignatureExtras, publicSignatureAddOns, saveAddOnSettings, signatureAddOnPolicy } from '../src/commerce/signature-add-ons.js';
 import { deliveryChoices, deliveryRules, deliveryInput } from '../src/commerce/delivery.js';
-import { mutateOrderAccounting } from '../src/commerce/order-accounting.js';
+import { mutateOrderAccounting, orderAccounting } from '../src/commerce/order-accounting.js';
 import { photoEditFingerprint } from '../src/commerce/product-photos.js';
 import { presentTrackingOrder } from '../src/commerce/tracking-presentation.js';
 
@@ -238,4 +238,256 @@ test('retired ordinary engraving cannot enter or reprice a cart', async () => {
   assert.equal(item.valid, false);
   assert.equal(item.errorCode, 'PRODUCT_ENGRAVING_RETIRED');
   await assert.rejects(updateCartQuantity(owner, item.id, 2), { code: 'PRODUCT_ENGRAVING_RETIRED' });
+});
+
+
+test('explicit expanded policy paginates discovery, preserves exclusions and multiplies exact variant and component claims', async () => {
+  const original = env.signatureExpandedExtrasEnabled;
+  env.signatureExpandedExtrasEnabled = true;
+  try {
+    const excluded = await product('excluded-fixture');
+    const anotherBox = await product('nested-fixture', { commercialCollection: 'signature' });
+    const stock = { mode: 'tracked', quantity: 6, approved: true, available: true };
+    const variants = await product('fixture-colours', { variants: [
+      { key: 'one', attributes: [{ name: 'Colour', value: 'Red' }], inventory: stock, pricePiastres: 3000 },
+      { key: 'two', attributes: [{ name: 'Colour', value: 'Pink' }], inventory: stock, pricePiastres: 5000 },
+    ] });
+    for (let index = 0; index < 14; index += 1) await product('additional-fixture-' + index);
+    const policy = { scope: 'categories', categoryIds: [String(category._id)], excludedProductIds: [String(excluded._id)], excludedCategoryIds: [] };
+    await saveAddOnSettings({ expectedRevision: 0, maxPerBox: 2, items: [], expanded: policy }, actor);
+    const discover = options => discoverSignatureExtras(host.toObject(), { section: 'shop', q: '', quantity: 2, ...options });
+    const first = await discover({});
+    const second = await discover({ cursor: first.nextCursor });
+    assert.ok(first.nextCursor);
+    const ids = new Set([...first.items, ...second.items].map(item => item.id));
+    assert.equal(ids.size, 16);
+    assert.ok(!ids.has(String(host._id)) && !ids.has(String(anotherBox._id)) && !ids.has(String(excluded._id)));
+    assert.deepEqual((await discover({ q: 'colours' })).items.map(item => item.variantKey), ['one', 'two']);
+    assert.equal((await discover({ section: 'chocolate', q: 'chocolate' })).items[0].id, component.componentId);
+    const chosen = [
+      { kind: 'product', id: String(variants._id), variantKey: 'one', quantity: 2 },
+      { kind: 'product', id: String(variants._id), variantKey: 'two', quantity: 1 },
+      { kind: 'component', id: component.componentId, quantity: 1 },
+    ];
+    const { cart } = await add({ quantity: 2, addOns: chosen });
+    assert.equal(cart.items[0].lineTotalPiastres, 59400);
+    assert.deepEqual(cart.items[0].addOnItems.map(item => item.quantity), [2, 4, 2]);
+    assert.ok(cart.items[0].addOnItems.every(item => !Object.hasOwn(item, 'policyRevision')));
+    await assert.rejects(addCartItem(owner, { productId: String(variants._id), variantKey: 'one', quantity: 3 }), { code: 'ADD_ON_STOCK_EXCEEDED' });
+    host.addOnMode = 'none';
+    assert.equal((await discover({ q: 'colours' })).items.length, 0);
+  } finally {
+    env.signatureExpandedExtrasEnabled = original;
+  }
+});
+
+
+test('pending merchandise retains null pricing, requires current consent, holds stock and settles distinct agreed COD amounts', async () => {
+  const flags = [env.signatureExpandedExtrasEnabled, env.signaturePendingExtrasEnabled, env.signaturePendingHoldMinutes];
+  Object.assign(env, { signatureExpandedExtrasEnabled: true, signaturePendingExtrasEnabled: true, signaturePendingHoldMinutes: 30 });
+  try {
+    const pending = await product('pending-watch', { pricePiastres: null, priceApproved: false });
+    await saveAddOnSettings({ expectedRevision: 0, maxPerBox: 2, items: [], expanded: {
+      scope: 'all_other', categoryIds: [], excludedCategoryIds: [], excludedProductIds: [], pendingPrice: true,
+    } }, actor);
+    const choice = { kind: 'product', id: String(pending._id), quantity: 2, priceState: 'pending' };
+    const discovered = await discoverSignatureExtras(host.toObject(), { section: 'shop', q: 'pending', quantity: 2 });
+    assert.equal(discovered.items[0].pricePiastres, null);
+    assert.equal(discovered.items[0].priceState, 'pending');
+    await assert.rejects(addCartItem(owner, { productId: String(pending._id), quantity: 1 }));
+    const { cart } = await add({ addOns: [choice], quantity: 2 });
+    assert.equal(cart.items[0].lineTotalPiastres, 36000);
+    assert.equal(cart.items[0].addOnItems[0].unitPricePiastres, null);
+    const input = { checkoutKey: randomUUID(), paymentMethod: 'cod', customer, governorate: 'cairo' };
+    const quote = await prepareCheckout(owner, input);
+    assert.equal(quote.totalPiastres, 36000);
+    assert.equal(quote.pendingExtrasVersion, 'pending-signature-extras-v1');
+    await assert.rejects(placeOrder(owner, input), { code: 'PENDING_EXTRA_ACKNOWLEDGEMENT_REQUIRED' });
+    await Product.updateOne({ _id: pending._id }, { $set: { pricePiastres: 2300, priceApproved: true } });
+    await assert.rejects(placeOrder(owner, { ...input, pendingExtrasAcknowledgedFingerprint: quote.fingerprint }), { code: 'ADD_ON_PRICE_CHANGED' });
+    assert.equal((await Product.findById(pending._id)).inventory.quantity, 5);
+    await Product.updateOne({ _id: pending._id }, { $set: { pricePiastres: null, priceApproved: false } });
+    const order = await placeOrder(owner, { ...input, pendingExtrasAcknowledgedFingerprint: quote.fingerprint });
+    const raw = () => Order.findById(order.id);
+    const chargeId = (await raw()).charges.find(charge => charge.kind === 'pending_merchandise').id;
+    assert.equal((await Product.findById(pending._id)).inventory.quantity, 1);
+    env.signaturePendingExtrasEnabled = false;
+    const operation = async body => mutateOrderAccounting(order.id, null, { revision: (await raw()).revision, chargeId, operationKey: randomUUID(), reason: 'Isolated fixture confirmation', ...body }, actor);
+    const offer = { revision: (await raw()).revision, chargeId, operationKey: randomUUID(), action: 'pending_offer', reason: 'Fixture quoted amount', collectionMethod: 'cod', unitPricePiastres: 1250 };
+    const offered = await mutateOrderAccounting(order.id, null, offer, actor);
+    assert.equal(offered.paymentState, 'unpaid');
+    assert.equal((await mutateOrderAccounting(order.id, null, offer, actor)).revision, offered.revision);
+    await assert.rejects(mutateOrderAccounting(order.id, null, { ...offer, unitPricePiastres: 1300 }, actor), { code: 'ACCOUNTING_REVIEW_REQUIRED' });
+    await operation({ action: 'pending_accept', quotationVersion: 1, customerConfirmed: true });
+    await operation({ action: 'quote_charge', chargeId: 'shipping', pricing: 'quoted', amountPiastres: 3400, collectionMethod: 'cod' });
+    await operation({ action: 'accept_charge', chargeId: 'shipping', accepted: true, customerConfirmed: true, method: 'cod' });
+    const summary = await orderAccounting(await raw());
+    assert.equal(summary.agreedTotalPiastres, 44400);
+    assert.equal(summary.netReceivedPiastres, 0);
+    assert.equal(summary.unresolvedCharges, 0);
+    for (const fulfillmentState of ['confirmed', 'preparing', 'out_for_delivery'])
+      await changeOrderState(order.id, null, { revision: (await raw()).revision, fulfillmentState }, actor);
+    await operation({ action: 'collection', scope: 'all_agreed', method: 'cod', amountPiastres: 40000, reconciled: true, reference: 'FIXTURE-PENDING-CASH-1' });
+    const unsettled = await orderAccounting(await raw());
+    assert.equal(unsettled.outstandingPiastres, 4400);
+    assert.equal((await raw()).paymentState, 'partially_paid');
+    assert.equal(unsettled.settlements[0].allocations.length, 2);
+    await operation({ action: 'collection', scope: 'all_agreed', method: 'cod', amountPiastres: 4400, reconciled: true, reference: 'FIXTURE-PENDING-CASH-2' });
+    assert.equal((await raw()).paymentState, 'paid');
+  } finally {
+    [env.signatureExpandedExtrasEnabled, env.signaturePendingExtrasEnabled, env.signaturePendingHoldMinutes] = flags;
+  }
+});
+
+
+test('enhanced InstaPay keeps initial proof and amount through release, reacquisition, cancellation and late reconciliation', async () => {
+  const flags = [env.signatureExpandedExtrasEnabled, env.signaturePendingExtrasEnabled, env.signaturePendingHoldMinutes];
+  Object.assign(env, { signatureExpandedExtrasEnabled: true, signaturePendingExtrasEnabled: true, signaturePendingHoldMinutes: 30 });
+  try {
+    const pending = await product('pending-accessory', { pricePiastres: null, priceApproved: false });
+    await saveAddOnSettings({ expectedRevision: 0, maxPerBox: 2, items: [], expanded: {
+      scope: 'all_other', categoryIds: [], excludedCategoryIds: [], excludedProductIds: [], pendingPrice: true,
+    } }, actor);
+    await add({ addOns: [{ kind: 'product', id: String(pending._id), quantity: 2, priceState: 'pending' }] });
+    const input = { checkoutKey: randomUUID(), paymentMethod: 'instapay', governorate: 'cairo', customer };
+    const quote = await prepareCheckout(owner, input);
+    await assert.rejects(prepareCheckoutPayment(owner, input.checkoutKey, quote.fingerprint, quote.paymentGroups), { code: 'PENDING_EXTRA_ACKNOWLEDGEMENT_REQUIRED' });
+    const payment = await prepareCheckoutPayment(owner, input.checkoutKey, quote.fingerprint, quote.paymentGroups, quote.fingerprint);
+    assert.equal(payment.amountPiastres, 18000);
+    const signed = await signUpload(owner, { purpose: 'payment_proof', checkoutKey: input.checkoutKey, mimeType: 'image/png', sizeBytes: png.length });
+    const saved = await Upload.findById(signed.upload.id).select('+temporaryKey');
+    storage.put(saved.temporaryKey, png);
+    await completeUpload(saved._id, owner);
+    await submitCheckoutPaymentProof(owner, input.checkoutKey, { uploadId: String(saved._id), senderName: 'Fixture sender' });
+    const request = { ...input, pendingExtrasAcknowledgedFingerprint: quote.fingerprint };
+    const placed = await placeOrder(owner, request);
+    assert.equal((await placeOrder(owner, request)).id, placed.id);
+    const raw = () => Order.findById(placed.id).lean();
+    const stock = async () => (await Product.findById(pending._id)).inventory.quantity;
+    assert.equal(await stock(), 3);
+    const chargeId = (await raw()).charges.find(charge => charge.kind === 'pending_merchandise').id;
+    const action = async (name, extra = {}) => mutateOrderAccounting(placed.id, null,
+      { action: name, chargeId, revision: (await raw()).revision, operationKey: randomUUID(), reason: 'Fixture review evidence', ...extra }, actor);
+    await assert.rejects(action('pending_expire'), { code: 'PENDING_ITEM_REVIEW' });
+    await Order.collection.updateOne({ _id: new mongoose.Types.ObjectId(placed.id), 'charges.id': chargeId },
+      { $set: { 'charges.$.reservation.expiresAt': new Date(Date.now() - 1000) } });
+    const expired = await action('pending_expire');
+    assert.equal(expired.charges.find(charge => charge.id === chargeId).state, 'expired');
+    assert.equal(await stock(), 5);
+    await assert.rejects(action('pending_expire'), { code: 'PENDING_ITEM_REVIEW' });
+    await action('pending_reacquire');
+    assert.equal(await stock(), 3);
+    await action('pending_remove');
+    assert.equal(await stock(), 5);
+    await assert.rejects(action('cancel'), { code: 'ACCOUNTING_REVIEW_REQUIRED' });
+    await action('cancel', { reconciled: true });
+    assert.equal(await stock(), 5);
+    const record = await raw();
+    assert.equal(record.checkoutPayment.reference, payment.reference);
+    assert.equal(record.checkoutPayment.amountPiastres, 18000);
+    assert.equal(String(record.proofHistory[0].uploadId), String(saved._id));
+    await action('collection', { scope: 'checkout', method: 'instapay', amountPiastres: 18000, reconciled: true,
+      exceptionConfirmed: true, reference: 'FIXTURE-LATE-TRANSFER' });
+    const financial = await orderAccounting(await raw());
+    assert.equal(financial.netReceivedPiastres, 18000);
+    assert.equal(financial.refundReviewRequired, true);
+    await action('refund', { scope: 'merchandise', method: 'instapay', amountPiastres: 18000, reconciled: true,
+      reference: 'FIXTURE-LATE-REFUND', refundOf: financial.settlements[0].id });
+    assert.equal((await raw()).paymentState, 'refunded');
+    assert.equal(await stock(), 5);
+  } finally {
+    [env.signatureExpandedExtrasEnabled, env.signaturePendingExtrasEnabled, env.signaturePendingHoldMinutes] = flags;
+  }
+});
+
+
+test('concurrent guests cannot reserve the same last pending variant', async () => {
+  const flags = [env.signatureExpandedExtrasEnabled, env.signaturePendingExtrasEnabled, env.signaturePendingHoldMinutes];
+  Object.assign(env, { signatureExpandedExtrasEnabled: true, signaturePendingExtrasEnabled: true, signaturePendingHoldMinutes: 30 });
+  try {
+    const inventory = { mode: 'tracked', quantity: 1, approved: true, available: true };
+    const pending = await product('pending-last-variant', { pricePiastres: null, priceApproved: false,
+      variants: [{ key: 'gold', attributes: [{ name: 'Finish', value: 'Gold' }], inventory },
+        { key: 'silver', attributes: [{ name: 'Finish', value: 'Silver' }], inventory }] });
+    await saveAddOnSettings({ expectedRevision: 0, maxPerBox: 2, items: [], expanded: {
+      scope: 'all_other', categoryIds: [], excludedCategoryIds: [], excludedProductIds: [], pendingPrice: true,
+    } }, actor);
+    const other = 'guest:' + '7'.repeat(64);
+    const line = { productId: String(host._id), quantity: 1, addOns: [
+      { kind: 'product', id: String(pending._id), variantKey: 'gold', quantity: 1, priceState: 'pending' },
+    ] };
+    // Build each guest's cart and quote independently before either submits.
+    const submissions = [];
+    for (const identity of [owner, other]) {
+      await addCartItem(identity, line);
+      const input = { checkoutKey: randomUUID(), paymentMethod: 'cod', customer, governorate: 'cairo' };
+      const quote = await prepareCheckout(identity, input);
+      submissions.push({ identity, input: { ...input, pendingExtrasAcknowledgedFingerprint: quote.fingerprint } });
+    }
+    const results = await Promise.allSettled(submissions.map(({ identity, input }) => placeOrder(identity, input)));
+    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+    assert.equal(await Order.countDocuments(), 1);
+    const productAfter = await Product.findById(pending._id);
+    assert.deepEqual(productAfter.variants.map(variant => variant.inventory.quantity), [0, 1]);
+    assert.equal(await Cart.countDocuments(), 1);
+  } finally {
+    [env.signatureExpandedExtrasEnabled, env.signaturePendingExtrasEnabled, env.signaturePendingHoldMinutes] = flags;
+  }
+});
+
+test('identical host product IDs retain separate pending charges and release only the selected purchased line', async () => {
+  const flags = [env.signatureExpandedExtrasEnabled, env.signaturePendingExtrasEnabled, env.signaturePendingHoldMinutes];
+  Object.assign(env, { signatureExpandedExtrasEnabled: true, signaturePendingExtrasEnabled: true, signaturePendingHoldMinutes: 1440 });
+  try {
+    const pending = await product('pending-distinct-hosts', { pricePiastres: null, priceApproved: false });
+    await saveAddOnSettings({ expectedRevision: 0, maxPerBox: 2, items: [], expanded: {
+      scope: 'all_other', categoryIds: [], excludedProductIds: [], excludedCategoryIds: [], pendingPrice: true,
+    } }, actor);
+    const addOns = [{ kind: 'product', id: String(pending._id), quantity: 1, priceState: 'pending' }];
+    await add({ quantity: 1, addOns, personalization: { gift_message: 'Fixture recipient one' } });
+    const { cart } = await add({ quantity: 2, addOns, personalization: { gift_message: 'Fixture recipient two' } });
+    const input = { checkoutKey: randomUUID(), paymentMethod: 'cod', customer, governorate: 'cairo' };
+    const quote = await prepareCheckout(owner, input);
+    const placed = await placeOrder(owner, { ...input, pendingExtrasAcknowledgedFingerprint: quote.fingerprint });
+    assert.ok(!Object.hasOwn(placed.lines[0], 'purchaseLineId'));
+    const order = await Order.findById(placed.id).lean();
+    const charges = order.charges.filter(charge => charge.kind === 'pending_merchandise');
+    assert.deepEqual(order.lines.map(line => line.purchaseLineId), cart.items.map(line => line.id));
+    assert.deepEqual(charges.map(charge => charge.merchandise.hostLineId), cart.items.map(line => line.id));
+    assert.deepEqual(charges.map(charge => charge.merchandise.quantity), [1, 2]);
+    const changed = await mutateOrderAccounting(order._id, null, { revision: order.revision, action: 'pending_remove', chargeId: charges[0].id,
+      reason: 'Synthetic decline for the first gift only', operationKey: randomUUID() }, actor);
+    assert.equal((await Product.findById(pending._id)).inventory.quantity, 3);
+    assert.equal(changed.charges.find(charge => charge.id === charges[1].id).reservation.state, 'held');
+  } finally {
+    [env.signatureExpandedExtrasEnabled, env.signaturePendingExtrasEnabled, env.signaturePendingHoldMinutes] = flags;
+  }
+});
+
+test('the pending order limit is enforced before cart acceptance and retains the previous selection', async () => {
+  const flags = [env.signatureExpandedExtrasEnabled, env.signaturePendingExtrasEnabled, env.signaturePendingHoldMinutes];
+  Object.assign(env, { signatureExpandedExtrasEnabled: true, signaturePendingExtrasEnabled: true, signaturePendingHoldMinutes: 1440 });
+  try {
+    await saveAddOnSettings({ expectedRevision: 0, maxPerBox: 2, items: [], expanded: {
+      scope: 'all_other', categoryIds: [], excludedProductIds: [], excludedCategoryIds: [], pendingPrice: true,
+    } }, actor);
+    const choices = [];
+    for (let index = 0; index < 21; index++) {
+      const extra = await product('pending-limit-' + index, { pricePiastres: null, priceApproved: false });
+      choices.push({ kind: 'product', id: String(extra._id), quantity: 1, priceState: 'pending' });
+    }
+    await assert.rejects(add({ addOns: choices }), { code: 'PENDING_EXTRAS_LIMIT' });
+    const { cart } = await add({ addOns: choices.slice(0, 20) });
+    assert.equal(cart.items[0].addOnItems.length, 20);
+    await assert.rejects(add({ addOns: choices.slice(20) }), { code: 'PENDING_EXTRAS_LIMIT' });
+    const { cart: saved, checkoutEnabled } = await cartResponse(owner);
+    assert.equal(saved.items.length, 1);
+    assert.equal(saved.items[0].addOnItems.length, 20);
+    assert.equal(checkoutEnabled, true);
+    const edited = await updateCartAddOns(owner, saved.items[0].id, choices.slice(0, 19), saved.items[0].addOnEditToken);
+    assert.equal(edited.cart.items[0].addOnItems.length, 19);
+    assert.equal((await add({ addOns: choices.slice(20) })).cart.items.length, 2);
+  } finally {
+    [env.signatureExpandedExtrasEnabled, env.signaturePendingExtrasEnabled, env.signaturePendingHoldMinutes] = flags;
+  }
 });

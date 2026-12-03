@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {mockCatalog} from './catalog-fixtures.js';
+import {cards,mockCatalog} from './catalog-fixtures.js';
 import {mockCommerce,cartWithProduct,commerceOrder} from './commerce-fixtures.js';
 
 for (const width of [390,1440]) test(`full-card navigation keeps purchase actions independent at ${width}`,async({page},info)=>{
@@ -14,10 +14,12 @@ for (const width of [390,1440]) test(`full-card navigation keeps purchase action
   await page.screenshot({path:info.outputPath(`product-cards-${width}.png`),fullPage:true});
 });
 
-test('WhatsApp remains a separate action from its full-card product link',async({page})=>{
-  await mockCatalog(page);await page.goto('/shop');const card=page.locator('.catalog-card').nth(2);
-  const action=card.getByRole('link',{name:/Enquire on WhatsApp/});await expect(action).toHaveAttribute('href',/^https:\/\/wa.me\//);
-  const popup=page.waitForEvent('popup');await action.click();const opened=await popup;await opened.close();await expect(page).toHaveURL('/shop');
+test('Unavailable cards lead to product details without bypassing enquiry',async({page})=>{
+  await mockCatalog(page,{product:cards[2]});await page.goto('/shop');const card=page.locator('.catalog-card').nth(2);
+  await expect(card.getByRole('link',{name:/WhatsApp/})).toHaveCount(0);
+  const action=card.getByRole('link',{name:/View details/i});
+  await expect(action).toHaveAttribute('href','/products/fixture-gift-3');
+  await action.click();await expect(page).toHaveURL('/products/fixture-gift-3');
 });
 
 for (const width of [390,768,1440]) test(`mixed checkout includes engraving upfront and offers both methods at ${width}`,async({page},info)=>{

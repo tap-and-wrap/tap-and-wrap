@@ -204,7 +204,7 @@ test('superseded cross-tab login responses force cookie-owner verification in ev
   state.loginHold.release();
   // A session remount can discard the old form's local error. Both tabs must
   // still reverify the actual cookie owner and discard the superseded cache.
-  await expect(second.getByText('Signed in as Account A.')).toBeVisible();
+  await expect(second.getByRole('region', { name: 'Account settings' }).getByText('Account A', { exact: true })).toBeVisible();
   await expect(second.getByRole('heading', { name: '#111111' })).toBeVisible();
   await expect(second.getByRole('heading', { name: '#222222' })).toHaveCount(0);
   const identities = await Promise.all([page, second].map(tab => tab.evaluate(() => import('/src/auth/session.js').then(({ sessionSnapshot }) => sessionSnapshot().user.id))));
@@ -288,13 +288,13 @@ test('delayed administrator A responses cannot populate administrator B’s page
 test('a successful expired-session guest cart response immediately removes old account views without replay', async ({ page, context }) => {
   const state = await fixture(context);
   await page.goto('/my-orders'); await expect(page.getByRole('heading', { name: '#111111' })).toBeVisible();
-  await expect(page.getByText('Signed in as Account A.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Account settings' }).getByText('Account A', { exact: true })).toBeVisible();
   state.user = null; state.cartExpiryHeader = true;
   const result = await page.evaluate(() => import('/src/services/api.js').then(({ api }) => api.get('/commerce/cart')).then(() => 'UNSAFE_SUCCESS', error => error.code));
   expect(result).toBe('ERR_CANCELED');
   await expect(page.getByRole('heading', { name: '#111111' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Sign in to view your orders' })).toBeVisible();
-  await expect(page.getByText('Signed in as Account A.')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Account settings' }).getByText('Account A', { exact: true })).toHaveCount(0);
   const snapshot = await page.evaluate(() => import('/src/auth/session.js').then(({ sessionSnapshot }) => sessionSnapshot()));
   expect(snapshot.user).toBeNull(); expect(snapshot.phase).toBe('ready');
   expect(state.calls.filter(call => call.method === 'POST' && call.path.startsWith('/commerce/'))).toHaveLength(0);

@@ -15,7 +15,7 @@ const cart = { items:[{
 const preview = page => page.locator('[aria-label="Gift card details"]');
 
 for (const width of [320,390,1440]) {
-  test(`saved gift-card preview matches cart and checkout at ${width}px`,async({page})=>{
+  test(`saved gift-card preview stays in the cart and checkout stays compact at ${width}px`,async({page})=>{
     await page.setViewportSize({width,height:920});
     const fixture = await mockCommerce(page,{cart,checkoutEnabled:true});
     await page.goto('/cart');
@@ -23,10 +23,9 @@ for (const width of [320,390,1440]) {
     await expect(page.locator('.commerce-gift-summary').getByText(message, {exact:true})).toBeVisible();
     await expect(page.locator('.commerce-gift-summary bdi')).toContainText([message]);
     await page.goto('/checkout');
-    await expect(preview(page)).toBeVisible();
-    await expect(preview(page)).toHaveClass(/tw-gift-card-details--compact/);
-    await expect(preview(page).locator('.tw-gift-card-details__value')).toHaveText(message);
-    await expect(preview(page).locator('.tw-gift-card-details__value')).toHaveCSS('white-space','pre-wrap');
+    await expect(page.locator('.checkout-line-description')).toHaveText('Gift Box \u00d7 1');
+    await expect(preview(page)).toHaveCount(0);
+    await expect(page.locator('.commerce-summary')).not.toContainText(message);
     await expect(page.locator('.commerce-total')).toContainText('200.00');
     expect(fixture.calls.filter(call => call.method === 'POST' && /\/commerce\/(?:cart\/gift-box|checkout\/payments|orders)/.test(call.path))).toHaveLength(0);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -50,7 +49,7 @@ test('engraving media references protected local poster and video', async ({ pag
   const posterPath = '/media/tap-wrap-laser-engraving-poster.webp';
   const videoPath = '/media/tap-wrap-laser-engraving.mp4';
   const engravingPath = '/customize/laser-engraving';
-  await page.setViewportSize({ width: 390, height: 600 });
+  await page.setViewportSize({ width: 390, height: 500 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await mockCommerce(page);
   await page.goto('/customize');
@@ -69,7 +68,7 @@ test('engraving media references protected local poster and video', async ({ pag
   const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Laser Engraving', exact: true }) });
   const media = card.locator('.home-service-media');
   const video = media.getByLabel('Laser Engraving film', { exact: true });
-  const link = card.getByRole('link', { name: /Laser Engraving.*Explore Engraving/ });
+  const link = card.getByRole('link', { name: /Laser Engraving.*Explore engraving/ });
   await expect(link).toHaveAttribute('href', engravingPath);
   await expect(card.getByRole('button', { includeHidden: true })).toHaveCount(0);
   await expect(video).toBeAttached();

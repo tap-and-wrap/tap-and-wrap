@@ -75,7 +75,11 @@ export function evaluatePromotions(lines, _retiredRules = [], discount = null, {
     if (!validDates(discount, now) || (discount.usageLimit !== null && discount.usageLimit !== undefined && discount.usedCount >= discount.usageLimit)) throw configurationError('This discount code is not available.', 'DISCOUNT_UNAVAILABLE', 409);
     if (discount.authenticatedOnly && !userId) throw configurationError('Sign in to use this discount code.', 'DISCOUNT_ACCOUNT_REQUIRED', 409);
     if (discount.perCustomerLimit && customerRedemptionCount >= discount.perCustomerLimit) throw configurationError('Your discount-code usage limit has been reached.', 'DISCOUNT_UNAVAILABLE', 409);
-    if (productSubtotalPiastres < discount.minimumSubtotalPiastres) throw configurationError('The cart does not meet this code’s minimum subtotal.', 'DISCOUNT_MINIMUM', 409);
+    if (productSubtotalPiastres < discount.minimumSubtotalPiastres)
+      throw Object.assign(configurationError('The cart does not meet this code’s minimum subtotal.', 'DISCOUNT_MINIMUM', 409), {
+        minimumSubtotalPiastres: discount.minimumSubtotalPiastres,
+        qualifyingSubtotalPiastres: productSubtotalPiastres,
+      });
     const eligible = available.filter(({ line }) => (!discount.productIds?.length && !discount.categoryIds?.length) || discount.productIds?.some((id) => String(id) === String(line.productId)) || discount.categoryIds?.some((id) => [line.categoryId, line.subcategoryId, ...(line.categoryIds || [])].filter(Boolean).some((categoryId) => String(categoryId) === String(id))));
     const eligibleSubtotal = eligible.reduce((total, entry) => safeSum(total, entry.line.quantity * entry.discountable), 0);
     if (!eligibleSubtotal) throw configurationError('This code does not apply to the current cart.', 'DISCOUNT_INELIGIBLE', 409);

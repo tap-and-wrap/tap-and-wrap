@@ -1,5 +1,5 @@
 import ConfirmationDialog from '../components/ConfirmationDialog.jsx';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { privateQueryKey } from '../auth/session.js';
@@ -11,7 +11,7 @@ import LoadingState, { LoadingSpinner } from '../components/LoadingState.jsx';
 import { persistCheckoutSession } from './checkout-session.js';
 import { Copy, Check } from 'lucide-react';
 
-export default function CheckoutInstaPay({ owner, checkoutOwner, checkoutKey, governorate, delivery, discountCode, quote, onChange, recovery, onRestart, onCheckStatus, disabled, active = true }) {
+export default function CheckoutInstaPay({ owner, checkoutOwner, checkoutKey, governorate, delivery, discountCode, quote, scope, verifiedQuote, candidateTotal, onChange, recovery, onRestart, onCheckStatus, onReloadQuote, disabled, suspended, bindFingerprint, pendingExtrasAcknowledgedFingerprint, active = true }) {
   const [files, setFiles] = useState([]), [preview, setPreview] = useState(''), [senderName, setSenderName] = useState(''), [fileError, setFileError] = useState(''), [expired, setExpired] = useState(false);
   const senderId = useId();
   const [restartTarget, setRestartTarget] = useState(null), [restartError, setRestartError] = useState(''), [cancelling, setCancelling] = useState(false);
@@ -20,15 +20,16 @@ export default function CheckoutInstaPay({ owner, checkoutOwner, checkoutKey, go
   const [imageState, setImageState] = useState('idle');
   // active is set only by an intentional method selection or owned recovery.
   const transferRequested = active;
-  const zeroDue = !quote.error && !quote.isFetching && quote.data?.totals?.totalPiastres === 0;
+  const zeroDue = active && !suspended && verifiedQuote?.totals?.totalPiastres === 0;
   const prepared = useQuery({ queryKey: privateQueryKey(owner, 'checkout-payment-prepare', checkoutKey, quote.data?.fingerprint),
-    queryFn: ({signal}) => commercePost('/checkout/payments', { checkoutKey, ...(delivery ? { delivery } : {}), ...(governorate ? {governorate} : {}), paymentMethod: 'instapay', ...(discountCode ? {discountCode} : {}) }, {signal}),
-    enabled: active && transferRequested && !disabled && !quote.data?.payment && !zeroDue && Boolean(quote.data?.fingerprint) && !quote.error && !quote.isFetching, retry: false, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false });
+    queryFn: ({signal}) => commercePost('/checkout/payments', { checkoutKey, ...(delivery ? { delivery } : {}), ...(governorate ? {governorate} : {}), paymentMethod: 'instapay', ...(discountCode ? {discountCode} : {}), ...(bindFingerprint ? { expectedFingerprint: verifiedQuote?.fingerprint } : {}),
+      ...(pendingExtrasAcknowledgedFingerprint ? { pendingExtrasAcknowledgedFingerprint } : {}) }, {signal}),
+    enabled: active && transferRequested && !disabled && !suspended && !verifiedQuote?.payment && !zeroDue && Boolean(verifiedQuote?.fingerprint), retry: false, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false });
   const code = (quote.error || prepared.error)?.response?.data?.error?.code;
   // The initial recovery read may predate instructions issued in this mount.
   // Recheck the owned record after a changed quote; never infer cancellation eligibility.
   useEffect(() => { if (code === 'CHECKOUT_PAYMENT_CHANGED') void onCheckStatus(); }, [code, onCheckStatus]);
-  const canRestart = code === 'CHECKOUT_PAYMENT_CHANGED' && recovery?.canCancel === true && recovery?.state === 'open' && !recovery.payment?.proofReceived;
+  const canRestart = code === 'CHECKOUT_PAYMENT_CHANGED' && recovery?.canCancel === true && recovery?.state === 'open' && !recovery.payment?.proofReceived && !files.length;
   async function confirmRestart() {
     setCancelling(true); setRestartError('');
     try { await onRestart(); }
@@ -37,9 +38,15 @@ export default function CheckoutInstaPay({ owner, checkoutOwner, checkoutKey, go
   const [saved, setSaved] = useState(null);
   useEffect(() => { if (prepared.data?.payment) setSaved(prepared.data.payment); }, [prepared.data]);
   const current = quote.data?.payment || prepared.data?.payment;
-  const payment = saved?.reference === current?.reference ? saved : current;
-  const fingerprintMatches = Boolean(quote.data?.fingerprint) && !quote.error && !quote.isFetching && (Boolean(quote.data?.payment) || prepared.isSuccess && !prepared.isFetching && !prepared.error);
-  const actionable = active && payment && !expired && fingerprintMatches && ['prepared','proof_received'].includes(payment.state);
+  const proofReceived = Boolean(current && (saved?.reference === current.reference && saved.proofReceived
+    || recovery?.payment?.reference === current.reference && recovery.payment.proofReceived));
+  const payment = useMemo(() => proofReceived && !current.proofReceived ? { ...current, proofReceived } : current, [proofReceived, current]);
+  const fingerprintMatches = Boolean(verifiedQuote?.fingerprint) && (Boolean(verifiedQuote.payment) || prepared.isSuccess && !prepared.isFetching && !prepared.error);
+  const actionable = active && !suspended && payment && !expired && fingerprintMatches
+    && new Date(payment.expiresAt).getTime() > Date.now()
+    && payment.amountPiastres === verifiedQuote.totals?.totalPiastres && ['prepared','proof_received'].includes(payment.state);
+  const proofContext = useRef(null);
+  proofContext.current = actionable ? verifiedQuote.fingerprint : null;
   useEffect(() => {
     if (!payment) return;
     const remaining = new Date(payment.expiresAt).getTime() - Date.now();
@@ -57,6 +64,7 @@ export default function CheckoutInstaPay({ owner, checkoutOwner, checkoutKey, go
     if (!files[0] || senderName.trim().length < 2 || !actionable) throw Error('Enter the sender name and choose one transaction screenshot.');
     const generation = authGeneration(), controller = new AbortController(); pending.current = controller;
     if (uploaded.current?.file !== files[0]) uploaded.current = { file: files[0], id: await uploadPrivateFile(files[0], { purpose:'payment_proof', checkoutKey, generation, signal:controller.signal }) };
+    if (proofContext.current !== verifiedQuote.fingerprint) throw Error('Your checkout changed. Check your original transfer before continuing.');
     try { return await commercePost(`/checkout/payments/${checkoutKey}/proof`, { uploadId:uploaded.current.id, senderName:senderName.trim() }, {signal:controller.signal}); }
     catch (error) {
       // Resolve a lost acknowledgement using this exact owner-bound reference.
@@ -73,23 +81,30 @@ export default function CheckoutInstaPay({ owner, checkoutOwner, checkoutKey, go
       if (mounted.current && generation.current === authGeneration() && result?.payment?.proofReceived) { setSaved({...payment,...result.payment}); setFiles([]); uploaded.current=null; }
     } });
   useEffect(() => {
-    onChange(payment ? { ...payment, ready: Boolean(actionable && (payment.proofReceived || files.length && senderName.trim().length >= 2) && !save.isPending && !['checking','invalid'].includes(imageState) && !fileError), ensureProof: payment.proofReceived ? undefined : save.mutateAsync, busy: prepared.isFetching || save.isPending } : zeroDue ? {ready:true,noTransferDue:true} : prepared.isFetching ? {busy:true} : null);
+    onChange(payment ? { ...payment, fingerprint: verifiedQuote?.fingerprint, scope,
+      ready: Boolean(actionable && (payment.proofReceived || files.length && senderName.trim().length >= 2) && !save.isPending && !['checking','invalid'].includes(imageState) && !fileError),
+      ensureProof: payment.proofReceived ? undefined : save.mutateAsync, savingProof: save.isPending }
+      : zeroDue ? { ready: true, noTransferDue: true, scope, fingerprint: verifiedQuote.fingerprint } : null);
     if (payment) persistCheckoutSession(checkoutOwner);
-  }, [payment, actionable, save.isPending, prepared.isFetching, onChange, checkoutOwner, zeroDue, files.length, senderName, imageState, fileError, save.mutateAsync]);
+  }, [payment, actionable, save.isPending, onChange, checkoutOwner, zeroDue, scope, verifiedQuote?.fingerprint, files.length, senderName, imageState, fileError, save.mutateAsync]);
   async function drop(event) {
-    event.preventDefault(); if (disabled || save.isPending || payment?.proofReceived) return;
+    event.preventDefault(); if (!actionable || disabled || save.isPending || payment?.proofReceived) return;
     const generation = authGeneration(); setImageState('checking'); setFileError('');
     try { const selected = await prepareSelectedImages([...event.dataTransfer.files], {maxFiles:1,maxBytes:5*1024*1024}); if (generation === authGeneration()) {setFiles(selected);setFileError('');setImageState('ready');} }
     catch(error) { if (generation === authGeneration()) {setFileError(error.message);setImageState('invalid');} }
   }
   return <section className="checkout-instapay" aria-label="InstaPay transfer details">
-    {zeroDue ? <p>No transfer is due for this order.</p> : <>
+    {suspended ? <p role="status">Reviewing your checkout. Wait before making a transfer.</p> : zeroDue ? <p>No transfer is due for this order.</p> : <>
       {!canRestart && (payment || transferRequested) && <p>Upload your transfer screenshot to complete your order.</p>}
-      {payment?.revalidated && <p role="status">Your existing transfer details are ready. Upload your transfer screenshot below.</p>}
+      {actionable && payment?.revalidated && <p role="status">Your existing transfer details are ready. Upload your transfer screenshot below.</p>}
       {expired && !quote.error && <button type="button" className="button button-secondary" disabled={quote.isFetching || disabled} onClick={()=>quote.refetch()}>Check existing transfer reference</button>}
-      {canRestart ? <div className="checkout-payment-update" role="alert"><p>Your cart total has changed. Update the amount before making a transfer.</p><button type="button" className="button button-secondary" disabled={disabled} onClick={event=>setRestartTarget(event.currentTarget)}>Update payment details</button></div> : quote.error || prepared.error || expired ? <div role="alert"><p>{code === 'CHECKOUT_REFERENCE_LIMIT' ? 'Your earlier transfer references need checking before another can be issued.' : code === 'CHECKOUT_USED' ? 'This checkout was already submitted. Check your order status before starting another order.' : code === 'CHECKOUT_QUOTE_SUPERSEDED' ? 'A newer checkout choice is saved. Refresh your total before continuing.' : code === 'CHECKOUT_PAYMENT_CHANGED' ? 'Your cart changed after transfer instructions were issued. Contact us to check the existing transfer.' : code === 'CHECKOUT_PAYMENT_REVIEW_REQUIRED' ? 'This payment reference requires review. Contact us to check your transfer.' : (quote.error || prepared.error)?.response?.status === 429 ? 'Please wait a moment, then check your payment details again.' : 'We could not load your transfer details. Retry before making a transfer.'}</p>{['CHECKOUT_USED','CHECKOUT_QUOTE_SUPERSEDED'].includes(code) && <button type="button" onClick={()=>code === 'CHECKOUT_USED' ? onCheckStatus() : quote.refetch()}>Check checkout status</button>}{!code && !expired && <button type="button" className="button button-secondary" disabled={prepared.isFetching || quote.isFetching} onClick={()=>quote.error ? quote.refetch() : prepared.refetch()}>Retry payment details</button>}<Link to="/contact">Contact Us</Link></div> : null}
+      {canRestart ? <div className="checkout-payment-update" role="alert"><p>{candidateTotal === undefined ? 'Your cart total has changed. Update the amount before making a transfer.' : 'Your checkout details have changed. Update your payment details before making a transfer.'}</p><button type="button" className="button button-secondary" disabled={disabled} onClick={event=>setRestartTarget(event.currentTarget)}>Update payment details</button></div> : quote.error || prepared.error || expired ? <div role="alert"><p>{code === 'CHECKOUT_REFERENCE_LIMIT' ? 'Your earlier transfer references need checking before another can be issued.' : code === 'CHECKOUT_USED' ? 'This checkout was already submitted. Check your order status before starting another order.' : code === 'CHECKOUT_QUOTE_SUPERSEDED' ? 'A newer checkout choice is saved. Refresh your total before continuing.' : code === 'CHECKOUT_PAYMENT_CHANGED' ? 'Your checkout changed after transfer instructions were issued. Do not transfer again. Contact us to check the existing transfer.' : code === 'CHECKOUT_PAYMENT_REVIEW_REQUIRED' ? 'This payment reference requires review. Do not transfer again. Contact us to check your transfer.' : (quote.error || prepared.error)?.response?.status === 429 ? 'Please wait a moment, then check your payment details again.' : 'We could not load your transfer details. Retry before making a transfer.'}</p>{['CHECKOUT_USED','CHECKOUT_QUOTE_SUPERSEDED','CHECKOUT_CHANGED'].includes(code) && <button type="button" onClick={()=>code === 'CHECKOUT_USED' ? onCheckStatus() : onReloadQuote()}>Check checkout status</button>}{!code && !expired && <button type="button" className="button button-secondary" disabled={prepared.isFetching || quote.isFetching} onClick={()=>quote.error ? quote.refetch() : prepared.refetch()}>Retry payment details</button>}<Link to="/contact">Contact Us</Link></div> : null}
+      {!canRestart && ['CHECKOUT_PAYMENT_CHANGED','CHECKOUT_PAYMENT_REVIEW_REQUIRED'].includes(code) && recovery?.payment?.reference && <p>
+        {recovery.payment.proofReceived ? <>Your screenshot is saved. </> : files.length ? <>Your selected screenshot is still on this device. </> : null}
+        Reference <bdi>{recovery.payment.reference}</bdi>
+      </p>}
       {!canRestart && (transferRequested || payment || quote.error) && (actionable && !payment.proofReceived && payment.destination ? <div className="checkout-transfer-card"><span>TRANSFER TO</span><div><strong><bdi>{payment.destination}</bdi></strong><CopyValue value={payment.destination} label="Copy transfer destination" text="Copy"/></div><div className="checkout-transfer-amount"><span>Exact amount to transfer</span><CopyValue value={(payment.amountPiastres / 100).toFixed(2)} label="Copy transfer amount" text={money(payment.amountPiastres)} preserveText/></div></div>
-        : payment?.proofReceived ? <p role="status">Your screenshot is saved. Place your order below.</p> : <div className="checkout-transfer-placeholder"><span>TRANSFER TO</span>{quote.error || prepared.error || expired ? <p>Transfer details unavailable.</p> : <LoadingState label="Verifying transfer details. Please wait before transferring." count={1}/>}</div>)}
+        : actionable && payment?.proofReceived ? <p role="status">Your screenshot is saved. Place your order below.</p> : <div className="checkout-transfer-placeholder"><span>TRANSFER TO</span>{quote.error || prepared.error || expired ? <p>Transfer details unavailable.</p> : <LoadingState label="Verifying transfer details. Please wait before transferring." count={1}/>}</div>)}
       {actionable && !payment?.proofReceived && payment.destination && <fieldset disabled={!active || disabled || save.isPending}>
         <label className="commerce-field" htmlFor={senderId}>Transfer sender name *<input id={senderId} name="senderName" value={senderName} required={active} minLength={2} maxLength={100} onChange={event=>setSenderName(event.target.value)} autoComplete="name"/></label>
         <p className="checkout-proof-label">Transaction Screenshot *</p><div className="checkout-proof-drop" onDragOver={event=>event.preventDefault()} onDrop={drop}><ImageSourceChooser uploadArea label={files.length ? 'Replace transaction screenshot' : 'Choose screenshot'} inputLabel="Transaction screenshot" context="InstaPay" maxFiles={1} maxBytes={5*1024*1024} onSelect={selected => {setFiles(selected);setFileError('');}} onError={setFileError} onStateChange={setImageState} helperText="JPEG, PNG or WebP, up to 5 MB."/>

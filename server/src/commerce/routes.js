@@ -1,3 +1,4 @@
+import { remainingInventoryClaims } from './pending-extras.js';
 import { presentTrackingOrder } from './tracking-presentation.js';
 import { CheckoutIntent } from '../models/CheckoutIntent.js';
 import { prepareCheckoutPayment, presentCheckoutPayment, submitCheckoutPaymentProof, cancelCheckoutPayment } from './checkout-payment.js';
@@ -30,9 +31,11 @@ import { Order } from '../models/Order.js';
 import { OrderSettlement } from '../models/OrderSettlement.js';
 import { fingerprint } from './pricing.js';
 import { commerceOwner, guestOwner, rotateGuestCookie } from './ownership.js';
-import { addOnSelections } from './signature-add-ons.js';
+import { addOnSelections, discoverSignatureExtras, extrasDiscoveryInput, publicExtraSnapshot, quoteSignatureAddOns } from './signature-add-ons.js';
+import { displayProductFilter } from '../catalog/product-policy.js';
+import { collectionFilter } from '../catalog/commercial-collection.js';
 import { readCart, cartResponse, addCartItem, updateCartQuantity, updateCartAddOns, removeCartItem, clearCart, mergeGuestCart } from './cart.js';
-import { checkoutQuote, prepareCheckout, placeOrder, normalizePhone, presentOrder, getOwnedOrder, changeOrderState, confirmOrderDelivery, orderFiles, findOwnedCheckoutSubmission } from './orders.js';
+import { checkoutQuote, validateCheckoutDiscount, prepareCheckout, placeOrder, normalizePhone, presentOrder, getOwnedOrder, changeOrderState, confirmOrderDelivery, orderFiles, findOwnedCheckoutSubmission } from './orders.js';
 import { GOVERNORATES, shippingForGovernorate } from './promotions.js';
 import ShippingConfig from '../models/ShippingConfig.js';
 
@@ -57,7 +60,13 @@ const discountCode = z.string().trim().max(40).optional();
 // Initial merchandise/services contain no delivery charge. The final order's
 // customer schema still requires a valid Egyptian destination.
 const checkoutSchema = z.object({ checkoutKey: uuid, paymentMethod, governorate: customer.shape.governorate.optional(), discountCode, delivery: deliveryInput.optional(), quoteSequence: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional() }).strict();
-const orderSchema = z.object({ checkoutKey: uuid, customer, paymentMethod, discountCode, delivery: deliveryInput.optional(), paymentProofId: id.optional() }).strict();
+const quoteFingerprint = z.string().regex(/^[a-f\d]{64}$/);
+const observedQuoteSequence = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const candidateSchema = checkoutSchema.omit({ quoteSequence: true }).extend({
+  discountCode: discountCode.unwrap().min(1),
+  base: z.object({ fingerprint: quoteFingerprint, quoteSequence: observedQuoteSequence, discountCode }).strict().optional(),
+});
+const orderSchema = z.object({ checkoutKey: uuid, customer, paymentMethod, discountCode, delivery: deliveryInput.optional(), paymentProofId: id.optional(), pendingExtrasAcknowledgedFingerprint: quoteFingerprint.optional() }).strict();
 const states = z.object({ revision: z.number().int().nonnegative(), fulfillmentState: z.enum(['received', 'confirmed', 'preparing', 'out_for_delivery', 'delivered', 'delivery_failed', 'returned', 'cancelled']).optional(),
   paymentState: z.enum(['unpaid', 'awaiting_transfer', 'awaiting_verification', 'partially_paid', 'paid', 'rejected', 'refunded']).optional(), reason: z.string().trim().max(500).optional(), internalNote: z.string().trim().max(500).optional(), publicReason: z.string().trim().max(500).optional() }).strict();
 const pageSchema = z.object({ page: z.coerce.number().int().min(1).max(200).default(1), limit: z.coerce.number().int().positive().transform(value => Math.min(value, 20)).default(20),
@@ -67,6 +76,8 @@ const pageSchema = z.object({ page: z.coerce.number().int().min(1).max(200).defa
 const adminPageSchema = pageSchema.extend({ deliveryFrom: z.iso.date().optional(), deliveryTo: z.iso.date().optional(), view: z.enum(['all', 'requires_action', 'unpaid', 'verification', 'preparing', 'completed', 'cancelled']).optional(), type: z.enum(['product', 'gift_box', 'engraving', 'mixed']).optional() });
 const shoppingLimit = rateLimit({ windowMs: 60000, limit: 90, standardHeaders: 'draft-8', legacyHeaders: false });
 const checkoutLimit = rateLimit({ windowMs: 15 * 60000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
+const discountCandidateLimit = rateLimit({ windowMs: 15 * 60000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false,
+  message: { ok: false, error: { code: 'DISCOUNT_RATE_LIMIT', message: 'Too many discount checks. Wait a few minutes and try again.' } } });
 const trackingLimit = rateLimit({ windowMs: 15 * 60000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false });
 const cartPhotoLimit = rateLimit({ windowMs: 5 * 60000, limit: 100, standardHeaders: 'draft-8', legacyHeaders: false });
 const submissionStatusLimit = rateLimit({ windowMs: 5 * 60000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false });
@@ -74,7 +85,7 @@ const submissionStatusLimit = rateLimit({ windowMs: 5 * 60000, limit: 30, standa
 // rate limits remain unchanged, including inside rate-limit acceptance tests.
 export function resetCommerceLimitsForTests() {
   if (process.env.NODE_ENV !== 'test') throw new Error('Rate-limit reset is restricted to isolated tests.');
-  for (const limiter of [shoppingLimit, checkoutLimit, trackingLimit, submissionStatusLimit, cartPhotoLimit]) limiter.resetKey('127.0.0.1');
+  for (const limiter of [shoppingLimit, checkoutLimit, discountCandidateLimit, trackingLimit, submissionStatusLimit, cartPhotoLimit]) limiter.resetKey('127.0.0.1');
 }
 export function requireCommerceDatabase(req, res, next) {
   if (!isDatabaseReady()) throw commerceError(503, 'COMMERCE_UNAVAILABLE', 'Commerce database is unavailable.');
@@ -128,6 +139,23 @@ async function optionalPurchaseReceipt(order, req) {
 }
 export const commerceRoutes = Router();
 commerceRoutes.use(requireCommerceDatabase, shoppingLimit, commerceOwner, csrfProtection);
+async function extrasHost(hostId) {
+  const host = await Product.findOne({ _id: id.parse(hostId), $and: [displayProductFilter(), collectionFilter('signature')] }).lean().maxTimeMS(3000);
+  if (!host) throw commerceError(404, 'ADD_ON_HOST_UNAVAILABLE', 'This gift is no longer available.');
+  return host;
+}
+
+commerceRoutes.get('/signature-extras/:hostId', async (req, res) => {
+  const query = extrasDiscoveryInput.parse(req.query);
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ ok: true, data: await discoverSignatureExtras(await extrasHost(req.params.hostId), query) });
+});
+const extrasPreview = z.object({ addOns: addOnSelections, quantity: cartQuantity }).strict();
+commerceRoutes.post('/signature-extras/:hostId/validate', async (req, res) => {
+  const { addOns, quantity } = extrasPreview.parse(req.body);
+  const result = await quoteSignatureAddOns(await extrasHost(req.params.hostId), addOns, quantity);
+  res.json({ ok: true, data: { selections: result.selections, items: result.snapshots.map(publicExtraSnapshot), unitAdjustment: result.unitAdjustment } });
+});
 commerceRoutes.get('/cart', async (req, res) => res.json({ ok: true, data: await cartResponse(req.commerceOwner) }));
 commerceRoutes.get('/cart/items/:id/gift-photos/:index', cartPhotoLimit, async (req, res) => {
   const lineId = uuid.parse(req.params.id);
@@ -168,7 +196,7 @@ commerceRoutes.get('/checkout/config', async (req, res) => {
   const shipping = await ShippingConfig.findOne({ key: 'egypt-v1' }).lean().maxTimeMS(3000);
   const approved = shipping?.approved === true && [shipping.cairoGizaPiastres, shipping.otherGovernoratesPiastres]
     .every(amount => Number.isSafeInteger(amount) && amount >= 0 && amount <= 100000000);
-  res.json({ ok: true, data: { enabled: env.checkoutEnabled === true, governorates: GOVERNORATES,
+  res.json({ ok: true, data: { enabled: env.checkoutEnabled === true, discountCandidateValidation: true, governorates: GOVERNORATES,
     destinationRequired: Boolean(approved || shipping?.deliveryRules),
     shippingStatus: approved ? 'included_in_checkout' : 'pending_confirmation',
     shippingPiastres: null, instaPayNumber: approvedInstaPayDestination } });
@@ -179,8 +207,13 @@ commerceRoutes.get('/checkout/submissions/:checkoutKey', submissionStatusLimit, 
   res.set('Cache-Control', 'private, no-store');
   res.json({ ok: true, data: { order: order ? presentOrder(order) : null, tracking: order ? await optionalPurchaseReceipt(order, req) : null } });
 });
+commerceRoutes.post('/checkout/discount-candidate', discountCandidateLimit, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ ok: true, data: await validateCheckoutDiscount(req.commerceOwner, candidateSchema.parse(req.body), req.user?._id) });
+});
 commerceRoutes.post('/checkout/quote', checkoutLimit, async (req, res) => {
-  const input = checkoutSchema.parse(req.body), result = await prepareCheckout(req.commerceOwner, input, req.user?._id);
+  const input = checkoutSchema.extend({ expectedQuoteSequence: observedQuoteSequence.optional() }).parse(req.body);
+  const result = await prepareCheckout(req.commerceOwner, input, req.user?._id);
   const parameters = { currency: 'EGP', value: result.totalPiastres / 100, payment_method: input.paymentMethod };
   const tracking = await Promise.all([
     captureAction(req, 'InitiateCheckout', parameters, { sourcePath: '/checkout', dedupKey: input.checkoutKey }),
@@ -189,15 +222,20 @@ commerceRoutes.post('/checkout/quote', checkoutLimit, async (req, res) => {
 });
 commerceRoutes.get('/checkout/payments/:checkoutKey', submissionStatusLimit, async (req, res) => {
   const intent = await CheckoutIntent.findOne({ owner: req.commerceOwner, checkoutKey: uuid.parse(req.params.checkoutKey) }).lean();
-  res.json({ ok: true, data: { payment: intent?.payment ? presentCheckoutPayment(intent) : null, state: intent?.state || null, paymentMethod: intent?.paymentMethod || null, delivery: intent?.delivery || null, paymentRecoverable: intent?.payment?.state === 'prepared', canCancel: Boolean(intent?.state === 'open' && ['prepared','cancelled_no_transfer'].includes(intent.payment?.state) && !intent.payment?.proofId), orderId: intent?.orderId ? String(intent.orderId) : null, quoteSequence: intent?.quoteSequence || 0 } });
+  const acceptedDiscount = intent?.state === 'open' && intent.quote?.applied?.find(entry => entry.kind === 'discount')?.code;
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ ok: true, data: { payment: intent?.payment ? presentCheckoutPayment(intent) : null, state: intent?.state || null, paymentMethod: intent?.paymentMethod || null, delivery: intent?.delivery || null, discountCode: acceptedDiscount || null, paymentRecoverable: intent?.payment?.state === 'prepared', cancelledNoTransfer: intent?.payment?.state === 'cancelled_no_transfer', canCancel: Boolean(intent?.state === 'open' && ['prepared','cancelled_no_transfer'].includes(intent.payment?.state) && !intent.payment?.proofId), orderId: intent?.orderId ? String(intent.orderId) : null, quoteSequence: intent?.quoteSequence || 0 } });
 });
 commerceRoutes.post('/checkout/payments', checkoutLimit, async (req, res) => {
-  const input = checkoutSchema.parse(req.body);
+  const input = checkoutSchema.extend({ expectedFingerprint: quoteFingerprint.optional(),
+    pendingExtrasAcknowledgedFingerprint: quoteFingerprint.optional() }).parse(req.body);
   // Preparing instructions may not overwrite a newer payment-method/cart quote.
   // The UI obtains the current authoritative quote first; the transaction below
   // fences it again before creating any transfer instruction.
   const quote = await checkoutQuote(req.commerceOwner, input, { userId: req.user?._id });
-  const payment = await prepareCheckoutPayment(req.commerceOwner, input.checkoutKey, quote.fingerprint, initialPaymentGroups(quote.cart.items, quote.totals, input.paymentMethod, UPFRONT_ENGRAVING_POLICY));
+  if (input.expectedFingerprint && input.expectedFingerprint !== quote.fingerprint)
+    throw commerceError(409, 'CHECKOUT_CHANGED', 'Your checkout changed before transfer details could be prepared. Check your current total.');
+  const payment = await prepareCheckoutPayment(req.commerceOwner, input.checkoutKey, quote.fingerprint, initialPaymentGroups(quote.cart.items, quote.totals, input.paymentMethod, UPFRONT_ENGRAVING_POLICY), input.pendingExtrasAcknowledgedFingerprint);
   res.json({ ok: true, data: { payment } });
 });
 commerceRoutes.post('/checkout/payments/:checkoutKey/proof', checkoutLimit, async (req, res) => {
@@ -263,7 +301,8 @@ adminCommerceRoutes.use(operationsRoutes);
 adminCommerceRoutes.use(adminServiceRequestRoutes);
 adminCommerceRoutes.get('/checkout-payments', async (req, res) => {
   const { reference } = z.object({ reference: uuid.optional() }).strict().parse(req.query);
-  const rows = await CheckoutIntent.find({ ...(reference ? { 'payment.reference': reference } : {}), state: 'open', payment: { $exists: true }, 'payment.state': 'prepared' }).sort({ createdAt: -1 }).limit(20).lean().maxTimeMS(3000);
+  const rows = await CheckoutIntent.find({ ...(reference ? { 'payment.reference': reference } : {}), state: 'open', payment: { $exists: true },
+    'payment.state': reference ? { $in: ['prepared', 'cancelled_no_transfer'] } : 'prepared' }).sort({ createdAt: -1 }).limit(20).lean().maxTimeMS(3000);
   res.json({ ok: true, data: { payments: rows.map(row => presentCheckoutPayment(row, { admin: true })) } });
 });
 adminCommerceRoutes.get('/checkout-payments/:checkoutKey/proof', async (req, res) => {
@@ -304,9 +343,11 @@ adminCommerceRoutes.get('/orders', async (req, res) => {
   res.json({ ok: true, data: await listOrders({ $and: filters }, query, true) });
 });
 function adminInventoryClaims(order) {
-  return (order.inventoryClaims || []).map(claim => {
+  return remainingInventoryClaims(order).map(claim => {
     const label = claim.kind === 'product'
-      ? order.lines.find(line => String(line.productId) === String(claim.id))?.name || 'Product requiring source review'
+      ? order.lines.find(line => String(line.productId) === String(claim.id))?.name
+        || order.lines.flatMap(line => line.addOnItems || []).find(item => item.id === String(claim.id) && (item.variantKey || null) === (claim.variantKey || null))?.name
+        || 'Product requiring source review'
       : claim.kind === 'gift_box_component'
         ? order.lines.filter(line => line.kind === 'gift_box_v2').flatMap(line => Array.isArray(line.giftBox?.components) ? line.giftBox.components : []).find(component => component.componentId === claim.id)?.displayName || 'Builder component requiring source review'
         : claim.kind === 'component'

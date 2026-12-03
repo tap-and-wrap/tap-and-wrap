@@ -9,6 +9,7 @@ import useStaggeredMenuMotion from './useStaggeredMenuMotion.js';
 
 import { useSiteContent } from './PublicContent.jsx';
 import { storefrontDefaults } from '../../../shared/gifting.mjs';
+const trackOrderLink = { to: '/track-order', text: 'Track Order' };
 const primaryLinks = [
   { to: '/shop?collection=signature', text: 'Signature Boxes' },
   { to: '/#occasions', text: 'Occasions' },
@@ -49,9 +50,9 @@ function NavigationDrawer({ links, onClose, admin, returnFocus, session, account
     <div className="sm-prelayer sm-prelayer-rose" aria-hidden="true"/><div className="sm-prelayer sm-prelayer-blush" aria-hidden="true"/><div className="sm-prelayer sm-prelayer-beige" aria-hidden="true"/>
     <div className="sm-panel">
       <div className="drawer-header"><Link className="drawer-logo" to={admin?'/admin':'/'} onClick={event=>follow(event,{to:admin?'/admin':'/'})} aria-label="Tap and Wrap home"><img src="/tap-wrap-logo.webp" srcSet="/tap-wrap-logo-display.webp 640w, /tap-wrap-logo.webp 1200w" sizes="210px" alt="Tap & Wrap" width="2000" height="667"/></Link><button type="button" className="menu-toggle menu-close" onClick={()=>close()} aria-label="Close menu" autoFocus><X size={24} aria-hidden="true"/></button></div>
-      <nav className={`drawer-nav ${admin ? 'admin-drawer-nav' : ''}`} aria-label={admin ? 'Administration' : 'Main navigation'}><NavigationLinks links={admin ? links : [...links.filter(item=>item.to!=='/my-orders'),{to:'/customize',text:'Personalized gifts'},{to:'/about',text:'About Us'},{to:'/shop?collection=all#catalog-search',text:'Search gifts'}]} admin={admin} onClose={follow}/>
+      <nav className={`drawer-nav ${admin ? 'admin-drawer-nav' : ''}`} aria-label={admin ? 'Administration' : 'Main navigation'}><NavigationLinks links={admin ? links : [...primaryLinks, {to:'/customize',text:'Personalized Gifts'}, trackOrderLink]} admin={admin} onClose={follow}/>
         <div className="drawer-account">
-          {session.ready ? <Link to={accountDestination} onClick={event=>follow(event,{to:accountDestination})}><UserRound size={24} aria-hidden="true"/><span>{session.user?.role === 'admin' ? 'Dashboard' : session.user ? 'My Account' : 'Sign In'}</span></Link> : <span role="status">{session.phase === 'error' ? 'Account unavailable' : 'Checking account...'}</span>}
+          {session.ready ? <Link to={accountDestination} onClick={event=>follow(event,{to:accountDestination})}><UserRound size={24} aria-hidden="true"/><span>{session.user?.role === 'admin' ? 'Dashboard' : session.user ? 'My Orders' : 'Sign In'}</span></Link> : <span role="status">{session.phase === 'error' ? 'Account unavailable' : 'Checking account...'}</span>}
           {admin && <Link to="/" onClick={event=>follow(event,{to:'/'})}><Home size={24} aria-hidden="true"/><span>View storefront</span></Link>}
         </div>
       </nav>
@@ -71,7 +72,7 @@ export default function Header() {
   const admin = role === 'admin';
   const adminWorkspace = admin && /^\/admin(?:\/|$)/.test(location.pathname);
   const links = adminWorkspace ? adminLinks : [...primaryLinks];
-  if (!adminWorkspace && session.ready && !session.user) links.push({ to: '/track-order', text: 'Track Order' });
+  if (!adminWorkspace && session.ready && !session.user) links.push(trackOrderLink);
   else if (!adminWorkspace && role === 'customer') links.push({ to: '/my-orders', text: 'My Orders' });
   const accountDestination = admin ? '/admin' : session.user ? '/my-orders' : '/login';
 

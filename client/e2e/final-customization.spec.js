@@ -64,9 +64,11 @@ for(const lost of ['none','proof','order','changed-quote','upload','double-click
     const path=new URL(route.request().url()).pathname,body=route.request().method()==='POST'?route.request().postDataJSON():null;
     const reply=data=>route.fulfill({headers,json:{ok:true,data}});
     if(path.endsWith('/config')||path.includes('/submissions/'))return route.fallback();
-    if(path.endsWith('/quote'))return reply({fingerprint:body.discountCode?'fixture-changed-price':'fixture-current-price',totals:{subtotalPiastres:25000,discountPiastres:0,totalPiastres:25000},paymentGroups:[{id:'merchandise',method:body.paymentMethod,amountPiastres:25000}]});
+    if(path.endsWith('/discount-candidate'))return reply({checkoutKey:body.checkoutKey,code:'CHANGED',totals:{subtotalPiastres:25000,discountPiastres:0,totalPiastres:25000}});
+    if(path.endsWith('/quote'))return body.discountCode
+      ? route.fulfill({headers,status:409,json:{ok:false,error:{code:'CHECKOUT_PAYMENT_REVIEW_REQUIRED',message:'Keep the original reference for reconciliation.'}}})
+      : reply({fingerprint:'fixture-current-price',totals:{subtotalPiastres:25000,discountPiastres:0,totalPiastres:25000},paymentGroups:[{id:'merchandise',method:body.paymentMethod,amountPiastres:25000}]});
     if(path.endsWith('/cancel')){payment=null;return reply({cancelled:true});}
-    if(path.endsWith('/payments')&&body.discountCode)return route.fulfill({headers,status:409,json:{ok:false,error:{code:'CHECKOUT_PAYMENT_REVIEW_REQUIRED',message:'Keep the original reference for reconciliation.'}}});
     if(path.endsWith('/payments')){privateCheckoutKey=body.checkoutKey;payment||={reference:'22222222-2222-4222-8222-222222222222',state:'prepared',amountPiastres:25000,destination:'01060673073',expiresAt:new Date(Date.now()+600000).toISOString(),proofReceived:false};return reply({payment});}
     if(path.endsWith('/proof')){proofAttempts++;expect(body.senderName).toBe('Fixture Sender');expect(fixture.uploads).toHaveLength(1);payment={...payment,proofReceived:true,state:'proof_received'};fixture.state.order.checkoutPayment={reference:payment.reference};if(lost==='proof'&&proofAttempts===1)return route.abort('failed');return reply({payment});}
     return reply({payment});

@@ -212,13 +212,12 @@ test('admin add form requires a real quantity and shows server validation feedba
   await expect(page.getByRole('alert')).toContainText('Approve price before publication.');
 });
 
-test('homepage requests all active main categories and prioritizes admin featured gifts', async ({ page }) => {
+test('homepage prioritizes featured Signature gifts without requesting the removed category directory', async ({ page }) => {
   const fixture = await mockCatalog(page);
   await page.goto('/');
   await expect(page.locator('.signature-grid .catalog-card')).toHaveCount(4);
   expect(fixture.requests.find((item) => item.path === '/public/products').params).toMatchObject({ collection: 'signature', availability:'available', sort:'featured',limit:'8' });
-  expect(fixture.requests.find((item) => item.path === '/public/categories').params).toMatchObject({ parent: 'root', limit: '20' });
-  expect(fixture.requests.find((item) => item.path === '/public/categories').params.featured).toBeUndefined();
+  expect(fixture.requests.some((item) => item.path === '/public/categories')).toBe(false);
 });
 
 test('shop presents loading while the catalog response is pending', async ({ page }) => {
@@ -267,7 +266,7 @@ test('browse-only products show no provisional prices or purchase action, and li
   await page.goto('/shop');
   await expect(page.locator('.catalog-card')).toHaveCount(1);
   await expect(page.locator('.catalog-card')).toContainText('Price on Request');
-  await expect(page.getByRole('link', { name: `Enquire on WhatsApp about ${browseCard.name}` })).toHaveAttribute('href', /wa\.me\/201508216472/);
+  await expect(page.getByRole('link', { name: `View details: ${browseCard.name}` })).toHaveAttribute('href', `/products/${browseCard.slug}`);
   await expect(page.locator('.catalog-card').getByRole('button', { name: /Add to Cart/ })).toHaveCount(0);
   await page.goto(`/products/${browseCard.slug}`);
   await expect(page.locator('.product-summary')).toContainText('Price on Request');
@@ -279,7 +278,7 @@ test('approved prelaunch FAQ fallback answers are visible without fabricating te
   await mockCatalog(page);
   await page.goto('/');
   await expect(page.locator('.home-faq-categories').getByRole('button')).toHaveCount(3);
-  await expect(page.locator('.studio-quotes').first().locator('figure')).toHaveCount(12);
+  await expect(page.locator('.studio-quotes').first().locator('figure')).toHaveCount(64);
   await page.getByRole('button', { name: 'Shipping', exact: true }).click();
   await expect(page.locator('.home-faq-card')).toHaveCount(4);
   await page.getByRole('button', { name: 'Is shipping included in the product price?', exact: true }).click();

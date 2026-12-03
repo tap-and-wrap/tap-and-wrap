@@ -123,7 +123,13 @@ export async function mockCommerce(page, options = {}) {
         return success(route, { basePricePiastres: product.pricePiastres, adjustmentPiastres: quote.adjustmentPiastres, unitPricePiastres: product.pricePiastres + quote.adjustmentPiastres });
       } catch (error) { return failure(route, error.message); }
     }
-    if (path === '/commerce/checkout/config') return success(route, { enabled: options.checkoutEnabled === true, shippingStatus: state.shipping.approved ? 'included_in_checkout' : 'pending_confirmation', instaPayNumber: '01060673073', governorates: [{ id: 'cairo', name: 'Cairo', shippingPiastres: 9000 }, { id: 'alexandria', name: 'Alexandria', shippingPiastres: 12000 }] });
+    if (path === '/commerce/checkout/config') return success(route, { enabled: options.checkoutEnabled === true, discountCandidateValidation: true, shippingStatus: state.shipping.approved ? 'included_in_checkout' : 'pending_confirmation', instaPayNumber: '01060673073', governorates: [{ id: 'cairo', name: 'Cairo', shippingPiastres: 9000 }, { id: 'alexandria', name: 'Alexandria', shippingPiastres: 12000 }] });
+    if (path === '/commerce/checkout/discount-candidate') {
+      const subtotalPiastres = state.cart.subtotalPiastres;
+      if (payload.discountCode !== 'ISOLATED') return success(route, { checkoutKey: payload.checkoutKey, rejection: { code: 'DISCOUNT_UNAVAILABLE', message: 'This discount code is not available.', baseVerified: true } });
+      return success(route, { checkoutKey: payload.checkoutKey, code: 'ISOLATED',
+        totals: { subtotalPiastres, discountPiastres: 2500, totalPiastres: subtotalPiastres - 2500 } });
+    }
     if (/^\/commerce\/checkout\/payments\/[^/]+$/.test(path) && method === 'GET') {
       const key=path.split('/').at(-1), payment=payments.get(key);
       return success(route,{state:'open',paymentMethod:payment?'instapay':'cod',payment:payment||null,paymentRecoverable:Boolean(payment),canCancel:Boolean(payment&&!payment.proofReceived)});

@@ -5,7 +5,19 @@ export function whatsappQuotation(order, accounting) {
   if (order.accountingVersion === 2) {
     const lines = [`Tap & Wrap | Order #${order.orderNumber}`];
     for (const group of accounting?.groups || []) lines.push(`${group.label}: ${money(group.outstandingPiastres)} outstanding. ${!group.authorized ? 'Deferred until inspection, final design acceptance and payment authorization. Do not transfer this amount.' : group.method === 'cod' ? 'Cash at the agreed delivery / handoff. A commitment is not cash collected.' : 'Authorized InstaPay obligation. Transfer only its outstanding amount using your order reference.'}`);
-    for (const charge of accounting?.charges || []) lines.push(`${charge.label}: ${charge.state === 'accepted' ? `${money(charge.outstandingPiastres)} outstanding (${charge.collectionMethod})` : 'Pending customer agreement; not payable.'}`);
+    for (const charge of accounting?.charges || []) {
+      if (charge.kind === 'pending_merchandise') {
+        const item = charge.merchandise;
+        const label = `${charge.label} × ${item.quantity} (for ${item.hostName})`;
+        const method = charge.collectionMethod === 'cod' ? 'collect with delivery' : 'separate InstaPay payment';
+        if (charge.state === 'offered') lines.push(`${label}: ${money(charge.unitPricePiastres)} each, ${money(charge.amountPiastres)} total, ${method}. Please confirm on WhatsApp before paying.`);
+        else if (charge.state === 'accepted') lines.push(`${label}: ${money(charge.outstandingPiastres)} outstanding, ${method}.`);
+        else if (charge.state === 'removed') lines.push(`${label}: removed from the order.`);
+        else lines.push(`${label}: price or availability to be confirmed.`);
+        continue;
+      }
+      lines.push(`${charge.label}: ${charge.state === 'accepted' ? `${money(charge.outstandingPiastres)} outstanding (${charge.collectionMethod})` : charge.state === 'offered' ? `${money(charge.amountPiastres)} proposed. Please confirm before paying.` : 'Pending customer agreement; not payable.'}`);
+    }
     if (accounting?.amountDueNowPiastres > 0) lines.push(`Authorized InstaPay outstanding total: ${money(accounting.amountDueNowPiastres)}. Destination 01060673073. Submit proof against its payment obligation on your secure order page. Never pay deferred engraving or repeat a transfer after a failed response.`);
     lines.push(`Recorded collections: ${money(accounting?.collectedPiastres || 0)}. Recorded refunds: ${money(accounting?.refundedPiastres || 0)}.`);
     const text = lines.join('\n'), phone = String(order.customer?.phone || '').replace(/\D/g, '');

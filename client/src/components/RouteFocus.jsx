@@ -30,6 +30,8 @@ export default function RouteFocus() {
     let observer;
     let timer;
     let frame;
+    let anchorObserver;
+    let anchorTimer;
     let focusFrame;
     let restoreFrame;
     let restoreTimer;
@@ -114,11 +116,28 @@ export default function RouteFocus() {
       focusedHeading = heading;
       return true;
     }
+    function stopAnchor() {
+      anchorObserver?.disconnect();
+      clearTimeout(anchorTimer);
+      cancelAnimationFrame(frame);
+      for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) document.removeEventListener(type, stopAnchor, true);
+    }
     function anchor() {
-      if (!location.hash) return;
       let id;
       try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
-      document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'auto' });
+      const target = document.getElementById(id);
+      if (target) {
+        target.scrollIntoView({ block: 'start', behavior: 'auto' });
+        stopAnchor();
+      } else if (root && !anchorObserver) {
+        anchorObserver = new MutationObserver(() => {
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(anchor);
+        });
+        anchorObserver.observe(root, { childList: true, subtree: true });
+        for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) document.addEventListener(type, stopAnchor, { capture:true, passive:true });
+        anchorTimer = setTimeout(stopAnchor, 8000);
+      }
     }
     if (changed || (navigation === 'POP' && old.key !== location.key)) {
       if (stored && document.documentElement.scrollHeight - window.innerHeight + 1 < stored.top) waitForContent();
@@ -137,13 +156,13 @@ export default function RouteFocus() {
       retryFocus();
       timer = setTimeout(stopFocus, 8000);
     }
-    if (!stored && (changed || old.hash !== location.hash)) frame = requestAnimationFrame(anchor);
+    if (location.hash && !stored && (old === location || changed || old.hash !== location.hash)) frame = requestAnimationFrame(anchor);
     const scroll = () => { if (!restoring) remember(location.key); };
     window.addEventListener('scroll', scroll, { passive: true });
     document.addEventListener('click', scroll, true);
     // Reading scrollY in cleanup would capture the newly committed short page's
     // clamped position, overwriting the scroll last seen on the outgoing page.
-    return () => { stopRestore(); stopFocus(); cancelAnimationFrame(frame); window.removeEventListener('scroll', scroll); document.removeEventListener('click', scroll, true); };
+    return () => { stopRestore(); stopFocus(); stopAnchor(); window.removeEventListener('scroll', scroll); document.removeEventListener('click', scroll, true); };
     // Query-only changes retain focused filter inputs and scroll position.
   }, [location, navigation]);
   return null;

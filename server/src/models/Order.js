@@ -1,3 +1,4 @@
+import { PENDING_EXTRAS_VERSION, isPendingMerchandise, pendingExtras } from '../commerce/pending-extras.js';
 import { ALL_METHODS_POLICY, allPaymentMethods } from '../../../shared/order-payment-policy.mjs';
 import { validSignatureExtraSnapshots } from '../commerce/signature-add-ons.js';
 import { validProductEngravingSnapshots } from '../product-engraving/contracts.js';
@@ -34,6 +35,8 @@ const schema = new mongoose.Schema({
   allowedPaymentMethods: { type: [String], enum: ['cod', 'instapay'], default() { return !allPaymentMethods(this) && (this.orderChannel === 'owner_quotation' || this.personalized) ? ['instapay'] : ['cod', 'instapay']; }, immutable: true },
   quotationAcceptedAt: { type: Date, immutable: true },
   codAuthorizedAt: { type: Date, immutable: true },
+  pendingExtrasVersion: { type: String, enum: [PENDING_EXTRAS_VERSION], immutable: true },
+  pendingExtrasConsent: { type: mongoose.Schema.Types.Mixed, immutable: true },
   accountingVersion: { type: Number, immutable: true },
   financialSummary: mongoose.Schema.Types.Mixed,
   charges: { type: [mongoose.Schema.Types.Mixed], default: [] },
@@ -51,6 +54,13 @@ const schema = new mongoose.Schema({
   restockedAt: { type: Date, default: null }, revision: { type: Number, default: 0 },
 }, { timestamps: true, strict: 'throw', optimisticConcurrency: true });
 schema.pre('validate', function () {
+  const pending = pendingExtras(this.lines);
+  if (pending.length || this.pendingExtrasVersion) {
+    if (this.pendingExtrasVersion !== PENDING_EXTRAS_VERSION || this.accountingVersion !== 2 || !pending.length
+      || !this.pendingExtrasConsent?.at || !/^[a-f0-9]{64}$/.test(this.pendingExtrasConsent.fingerprint)
+      || this.charges.filter(isPendingMerchandise).length !== pending.length)
+      this.invalidate('pendingExtrasVersion', 'Pending merchandise requires versioned disclosures and one separate obligation per item.');
+  }
   if (this.accountingVersion === 2) {
     const groups = this.paymentGroups || [];
     if (!groups.length || groups.length > 2 || new Set(groups.map(group => group.id)).size !== groups.length

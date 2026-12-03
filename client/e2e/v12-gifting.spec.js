@@ -53,7 +53,7 @@ test('show more, filter history, and enquiries stay inside the selected collecti
   await expect(page.locator('.catalog-card')).toHaveCount(40);
   await page.getByRole('navigation',{name:'Gift collections'}).getByText('Other Gifts').click();
   const card=page.locator('.catalog-card');await expect(card).toHaveCount(1);await expect(card).toContainText('Price on Request');
-  await expect(card.getByRole('link',{name:/Enquire on WhatsApp/})).toHaveAttribute('href',/^https:\/\/wa.me\/201508216472/);
+  await expect(card.getByRole('link',{name:/View details/i})).toHaveAttribute('href','/products/fixture-gift-1');
   await expect(card.locator('del')).toHaveCount(0);await page.goBack();await expect(card).toHaveCount(40);
   expect(fixture.requests.filter(item=>item.path==='/public/products').every(item=>Number(item.params.limit)<=20)).toBe(true);
 });
@@ -73,4 +73,18 @@ test('merchant gifting edits preserve unrelated legacy commerce inputs', async (
   await page.getByRole('button',{name:'Save changes',exact:true}).click();
   await expect.poll(() => saves.length).toBe(1);
   expect(saves[0].payload).toEqual({shortDescription:'Fixture gift contents',expectedRevision:adminProduct.revision});
+});
+
+test('merchant product editor saves contents labels with known and unknown quantities', async ({page}) => {
+  const {saves}=await mockCatalog(page,{role:'admin',adminProduct:{...adminProduct,contents:[],revision:3}});
+  await page.goto('/admin/products/'+adminProduct._id+'/edit');
+  const contents=page.locator('fieldset[data-validation-field="contents"]');
+  await contents.getByRole('button',{name:'Add item',exact:true}).click();
+  await contents.getByLabel('Item 1',{exact:true}).fill('Fixture rose');
+  await contents.getByLabel('Quantity (optional)',{exact:true}).fill('2');
+  await contents.getByRole('button',{name:'Add item',exact:true}).click();
+  await contents.getByLabel('Item 2',{exact:true}).fill('Fixture ribbon');
+  await page.getByRole('button',{name:'Save changes',exact:true}).click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0].payload).toEqual({contents:[{label:'Fixture rose',quantity:2},{label:'Fixture ribbon',quantity:null}],expectedRevision:3});
 });

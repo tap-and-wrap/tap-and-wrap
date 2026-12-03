@@ -54,8 +54,7 @@ for (const service of [
       await page.emulateMedia({reducedMotion:'reduce'});
       await prepare(page);
       await page.goto(route);
-      const selector=route==='/' ? 'main.home-page .home-service-card' : '.customize-service-grid .home-service-card';
-      const card=page.locator(selector).nth(service.index);
+      const card=page.locator('.studio-services .home-service-card').nth(service.index);
       await card.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
       const media=card.locator('.home-service-media');
       await expect(media.getByRole('button')).toHaveCount(0);

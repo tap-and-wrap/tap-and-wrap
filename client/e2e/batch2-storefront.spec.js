@@ -91,8 +91,8 @@ for (const role of [null, 'customer', 'admin']) {
       await expect(page.locator('header a.header-account')).toHaveAttribute('href', role === 'admin' ? '/admin' : role === 'customer' ? '/my-orders' : '/login');
       if (width < 1024) await page.getByRole('button', { name: 'Open menu', exact: true }).click();
       const nav = page.getByRole('navigation', { name: 'Main navigation', exact: true });
-      await expect(nav.getByRole('link', { name: 'Track Order', exact: true })).toHaveCount(role ? 0 : 1);
-      await expect(nav.getByRole('link', { name: width<1024 ? 'My Account' : 'My Orders', exact: true })).toHaveCount(role === 'customer' ? 1 : 0);
+      await expect(nav.getByRole('link', { name: 'Track Order', exact: true })).toHaveCount(width < 1024 || !role ? 1 : 0);
+      await expect(nav.getByRole('link', { name: 'My Orders', exact: true })).toHaveCount(role === 'customer' ? 1 : 0);
       await expect(nav.getByRole('link', { name: 'Dashboard', exact: true })).toHaveCount(width<1024 && role==='admin' ? 1 : 0);
       await expect(nav.getByRole('link', { name: 'Contact', exact: true })).toHaveCount(0);
       if (width < 1024) {
@@ -108,7 +108,7 @@ for (const role of [null, 'customer', 'admin']) {
         } else {
           await expect(page.locator('header').getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
           await page.getByRole('button',{name:'Open menu',exact:true}).click();
-          await page.getByRole('dialog',{name:'Main menu'}).getByRole('link',{name:role==='customer'?'My Account':'Sign In',exact:true}).click();
+          await page.getByRole('dialog',{name:'Main menu'}).getByRole('link',{name:role==='customer'?'My Orders':'Sign In',exact:true}).click();
           await expect(page).toHaveURL(role === 'customer' ? /\/my-orders$/ : /\/login$/);
         }
       }
@@ -170,8 +170,8 @@ test('mobile navigation supports keyboard containment, padding, backdrop, Escape
   const backdropX = (bounds.x+bounds.width+documentRight) / 2;
   expect(backdropX).toBeGreaterThan(bounds.x+bounds.width);
   await page.mouse.click(backdropX, 400); await expect(dialog).toHaveCount(0); await expect(trigger).toBeFocused();
-  await trigger.click(); await dialog.getByRole('link', { name: 'About Us' }).click();
-  await expect(page).toHaveURL(/\/about$/); await expect(dialog).toHaveCount(0);
+  await trigger.click(); await dialog.getByRole('link', { name: 'Personalized Gifts' }).click();
+  await expect(page).toHaveURL(/\/customize$/); await expect(dialog).toHaveCount(0);
   await trigger.click(); await page.setViewportSize({ width: 1440, height: 900 }); await expect(dialog).toHaveCount(0);
 });
 
@@ -205,6 +205,7 @@ test('footer omits Explore and uses approved accessible icon destinations only',
 
 test('retired business claims in legacy content cannot override the current statistic', async ({page}) => {
   await mockCatalog(page);await developerFixture(page,{trustStatistics:claims});await page.goto('/');
-  await expect(page.locator('.studio-reviews')).toContainText('4.9 rating · 10,000+ happy customers');
+  await expect(page.locator('.studio-reviews').getByText('Business rating 4.9 out of 5',{exact:true})).toHaveCount(1);
+  await expect(page.locator('.studio-reviews').getByText('10,000+ happy customers',{exact:true})).toBeVisible();
   await expect(page.locator('.studio-reviews')).not.toContainText('Returning Customers');
 });

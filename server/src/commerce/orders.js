@@ -1,3 +1,4 @@
+import { PENDING_EXTRAS_VERSION, makePendingCharges, pendingExtras } from './pending-extras.js';
 import { orderSummaryRows } from '../../../shared/order-summary.mjs';
 import { ALL_METHODS_POLICY } from '../../../shared/order-payment-policy.mjs';
 import { fenceSignatureAddOns } from './signature-add-ons.js';
@@ -25,7 +26,7 @@ import { quoteCart, quoteCartForGiftBoxDisposableCheckout } from './cart.js';
 import { fingerprint } from './pricing.js';
 import { calculatePromotions, GOVERNORATES, shippingForGovernorate, claimDiscountRedemption } from './promotions.js';
 import ShippingConfig from '../models/ShippingConfig.js';
-import { consumeInventory, restockInventory } from './inventory.js';
+import { aggregateClaims, consumeInventory, restockInventory } from './inventory.js';
 import { retainUploads, releaseRetainedUploadQuota } from './uploads.js';
 import { enqueueOrderEvent } from './notifications.js';
 import { recordAdminAudit } from './audit.js';
@@ -48,10 +49,46 @@ export function normalizePhone(value) {
 export function generateOrderNumber() { return String(randomInt(100000, 1000000)); }
 function requireCheckout() { if (!env.checkoutEnabled) throw commerceError(403, 'CHECKOUT_DISABLED', 'Checkout is not enabled. No order has been placed.'); }
 export async function checkoutQuote(owner, input, options = {}) { return checkoutQuoteCore(owner, input, options); }
+export async function validateCheckoutDiscount(owner, input, userId) {
+  requireCheckout();
+  const { base, ...candidate } = input;
+  try {
+    const { totals, fingerprint } = await checkoutQuote(owner, candidate, { userId });
+    const { applied, ...amounts } = totals;
+    return { checkoutKey: candidate.checkoutKey, code: applied[0].code, fingerprint, totals: amounts };
+  } catch (error) {
+    if (!error.code?.startsWith('DISCOUNT_')) throw error;
+    let baseVerified = false;
+    if (base) {
+      try {
+        const current = await checkoutQuote(owner, { ...candidate, discountCode: base.discountCode }, { userId });
+        baseVerified = current.fingerprint === base.fingerprint && Boolean(await CheckoutIntent.exists({
+          owner, checkoutKey: candidate.checkoutKey, state: 'open', fingerprint: base.fingerprint,
+          quoteSequence: base.quoteSequence, expiresAt: { $gt: new Date() },
+          'payment.state': { $ne: 'cancelled_no_transfer' },
+        }).maxTimeMS(3000));
+      } catch (baseError) {
+        if (!(baseError.status >= 400 && baseError.status < 500)) throw baseError;
+      }
+    }
+    return { checkoutKey: candidate.checkoutKey, rejection: {
+      code: error.code, message: error.message, baseVerified,
+      ...(error.code === 'DISCOUNT_MINIMUM' && Number.isSafeInteger(error.minimumSubtotalPiastres)
+        && Number.isSafeInteger(error.qualifyingSubtotalPiastres) ? {
+          minimumSubtotalPiastres: error.minimumSubtotalPiastres,
+          qualifyingSubtotalPiastres: error.qualifyingSubtotalPiastres,
+        } : {}),
+    } };
+  }
+}
 async function checkoutQuoteCore(owner, input, { session, userId } = {}, capability = null) {
   if (capability) assertGiftBoxCheckoutCapability(capability, owner);
   const cart = capability ? await quoteCartForGiftBoxDisposableCheckout(owner, { session, capability }) : await quoteCart(owner, { session, strict: true });
   if (!cart.items.length) throw commerceError(400, 'CART_EMPTY', 'Add an eligible product before checking out.');
+  if (cart.items.some(line => line.addOnItems?.some(extra => extra.policyRevision !== undefined)) && aggregateClaims(cart.items).length > 200)
+    throw commerceError(409, 'ORDER_INVENTORY_LIMIT', 'This order has too many distinct stock items to pack and reconcile. Reduce the number of different extras.');
+  const pending = pendingExtras(cart.items);
+  if (pending.length > 20) throw commerceError(409, 'PENDING_EXTRAS_LIMIT', 'Choose at most 20 items requiring separate price confirmation per order.');
   const policyFences = await readGiftBoxCheckoutPolicyFences(cart.items, { session });
   const promotions = await calculatePromotions(cart.items, { code: input.discountCode, session, userId });
   if (input.governorate !== undefined && !GOVERNORATES.some(area => area.id === input.governorate)) throw commerceError(400, 'INVALID_GOVERNORATE', 'Choose a supported governorate.');
@@ -72,7 +109,7 @@ async function checkoutQuoteCore(owner, input, { session, userId } = {}, capabil
       components: line.giftComponents.map(component => ({ ...component, priceApprovedAt: new Date(component.priceApprovedAt).toISOString() })),
       personalization: line.giftPersonalization, fulfillment: line.giftFulfillment, policyHash: line.giftPolicyHash } : {}) })), totals,
     paymentPolicyVersion: ALL_METHODS_POLICY, engravingPaymentPolicy: cart.items.some(line => isEngravingKind(line.kind)) ? UPFRONT_ENGRAVING_POLICY : null, paymentMethod: input.paymentMethod, discountCode: input.discountCode?.trim().toUpperCase() || null, shippingRateRevision: shipping.revision ?? null, shippingStatus: shipping.status, ...(delivery.selection ? { delivery: delivery.selection } : {}) });
-  return { cart, totals, fingerprint: digest, shipping, policyFences, delivery, shippingConfiguration: configuration };
+  return { cart, totals, pending, fingerprint: digest, shipping, policyFences, delivery, shippingConfiguration: configuration };
 }
 export async function prepareCheckout(owner, input, userId) {
   try { return await prepareCheckoutCore(owner, input, userId); }
@@ -98,12 +135,15 @@ async function prepareCheckoutCore(owner, input, userId, capability = null) {
       throw commerceError(409, 'CHECKOUT_PAYMENT_CHANGED', 'Your delivery selection changed after transfer instructions were issued. Contact the store with your payment reference before making any payment.');
     throw error;
   }
+  const committedTotals = quote.pending.length ? { ...quote.totals, pendingExtrasVersion: PENDING_EXTRAS_VERSION } : quote.totals;
   let result;
   assertDatabaseWriteAllowed(CheckoutIntent.db, env);
   await mongoose.connection.transaction(async session => {
     const existing = await CheckoutIntent.findOne({ owner, checkoutKey: input.checkoutKey }).session(session);
     if (existing?.state === 'consumed') throw commerceError(409, 'CHECKOUT_USED', 'This checkout has already been submitted.');
     const sequence = input.quoteSequence ?? (existing?.quoteSequence || 0) + 1;
+    if (input.expectedQuoteSequence !== undefined && input.expectedQuoteSequence !== (existing?.quoteSequence || 0))
+      throw commerceError(409, 'CHECKOUT_QUOTE_SUPERSEDED', 'A newer checkout choice is already saved. Refresh your total before continuing.');
     if (sequence < (existing?.quoteSequence || 0) || sequence === existing?.quoteSequence && existing.fingerprint !== quote.fingerprint) throw commerceError(409, 'CHECKOUT_QUOTE_SUPERSEDED', 'A newer checkout choice is already saved. Refresh your total before continuing.');
     if (existing?.payment) {
       const payment = existing.payment;
@@ -127,20 +167,20 @@ async function prepareCheckoutCore(owner, input, userId, capability = null) {
       // instructions, amount and original quote for reconciliation and re-entry.
       existing.payment = { ...payment, quoteFingerprint: originalFingerprint };
       existing.markModified('payment');
-      existing.fingerprint = quote.fingerprint; existing.quote = quote.totals; existing.paymentMethod = input.paymentMethod; existing.quoteSequence = sequence;
+      existing.fingerprint = quote.fingerprint; existing.quote = committedTotals; existing.paymentMethod = input.paymentMethod; existing.quoteSequence = sequence;
       // The order gate checks the intent window as well as the transfer window.
       // COD refreshes no transfer instructions; InstaPay uses the same expiry.
       existing.delivery = quote.delivery.selection || undefined;
       existing.expiresAt = input.paymentMethod === 'instapay' ? payment.expiresAt : new Date(Date.now() + 10 * 60000);
       await existing.save({ session });
-      result = { ...quote.totals, delivery: quote.delivery, totals: quote.totals, quoteSequence: sequence, summaryRows: orderSummaryRows(quote.cart.items), paymentGroups: initialPaymentGroups(quote.cart.items, quote.totals, input.paymentMethod, UPFRONT_ENGRAVING_POLICY), fingerprint: quote.fingerprint, expiresAt: payment.expiresAt,
+      result = { ...quote.totals, ...(quote.pending.length ? { pendingExtrasVersion: PENDING_EXTRAS_VERSION } : {}), delivery: quote.delivery, totals: quote.totals, quoteSequence: sequence, summaryRows: orderSummaryRows(quote.cart.items), paymentGroups: initialPaymentGroups(quote.cart.items, quote.totals, input.paymentMethod, UPFRONT_ENGRAVING_POLICY), fingerprint: quote.fingerprint, expiresAt: payment.expiresAt,
         ...(input.paymentMethod === 'instapay' ? { payment: presentCheckoutPayment(existing, { actionable: true }) } : {}) };
       return;
     }
     const expiresAt = new Date(Date.now() + 10 * 60000);
-    await CheckoutIntent.updateOne({ owner, checkoutKey: input.checkoutKey, state: 'open', payment: { $exists: false } }, { $set: { fingerprint: quote.fingerprint, quote: quote.totals, paymentMethod: input.paymentMethod, expiresAt, quoteSequence: sequence, ...(quote.delivery.selection ? { delivery: quote.delivery.selection } : {}) },
+    await CheckoutIntent.updateOne({ owner, checkoutKey: input.checkoutKey, state: 'open', payment: { $exists: false } }, { $set: { fingerprint: quote.fingerprint, quote: committedTotals, paymentMethod: input.paymentMethod, expiresAt, quoteSequence: sequence, ...(quote.delivery.selection ? { delivery: quote.delivery.selection } : {}) },
       ...(!quote.delivery.selection ? { $unset: { delivery: 1 } } : {}), $setOnInsert: { owner, checkoutKey: input.checkoutKey, state: 'open' } }, { upsert: true, session });
-    result = { ...quote.totals, delivery: quote.delivery, totals: quote.totals, quoteSequence: sequence, summaryRows: orderSummaryRows(quote.cart.items), paymentGroups: initialPaymentGroups(quote.cart.items, quote.totals, input.paymentMethod, UPFRONT_ENGRAVING_POLICY), fingerprint: quote.fingerprint, expiresAt };
+    result = { ...quote.totals, ...(quote.pending.length ? { pendingExtrasVersion: PENDING_EXTRAS_VERSION } : {}), delivery: quote.delivery, totals: quote.totals, quoteSequence: sequence, summaryRows: orderSummaryRows(quote.cart.items), paymentGroups: initialPaymentGroups(quote.cart.items, quote.totals, input.paymentMethod, UPFRONT_ENGRAVING_POLICY), fingerprint: quote.fingerprint, expiresAt };
   });
   return result;
 }
@@ -158,6 +198,7 @@ function snapshotOrderLine(line) {
   return { kind: 'product', productId: line.productId, name: line.name, slug: line.slug, variantKey: line.variantKey, variantLabel: line.variantLabel,
     sku: line.sku, description: line.description, categoryId: line.categoryId, subcategoryId: line.subcategoryId, mainImageUrl: line.mainImageUrl,
     quantity: line.quantity, unitPricePiastres: line.unitPricePiastres, lineTotalPiastres: line.lineTotalPiastres,
+    ...(line.addOnItems?.some(extra => extra.priceState === 'pending') ? { purchaseLineId: line.id } : {}),
     ...(line.addOnItems ? { addOnItems: line.addOnItems, baseUnitPricePiastres: line.promotionalUnitPricePiastres } : {}),
     ...(line.photoPurchase ? { photoPurchase: line.photoPurchase } : {}), personalization: line.personalization, personalizationDefinitions: line.personalizationDefinitions, customization: line.customizationSnapshot, uploadIds: line.uploadIds };
 }
@@ -194,6 +235,8 @@ async function placeOrderCore(owner, input, userId, { trackingConsentId = null }
           throw error;
         }
         if (intent.fingerprint !== quote.fingerprint || intent.paymentMethod !== input.paymentMethod) throw commerceError(409, intent.payment ? 'CHECKOUT_PAYMENT_REVIEW_REQUIRED' : 'CHECKOUT_CHANGED', intent.payment ? 'Your payment reference requires reconciliation because checkout changed. Do not transfer again. Contact the store.' : 'Prices or cart contents changed. Review the updated total before submitting again.');
+        if (quote.pending.length && input.pendingExtrasAcknowledgedFingerprint !== quote.fingerprint)
+          throw commerceError(409, 'PENDING_EXTRA_ACKNOWLEDGEMENT_REQUIRED', 'Acknowledge the separately confirmed item prices in the current checkout.');
         let checkoutProof;
         if (intent.payment && input.paymentMethod === 'cod' && (intent.payment.proofId || intent.payment.state !== 'prepared')) throw commerceError(409, 'CHECKOUT_PAYMENT_REVIEW_REQUIRED', 'Your transfer evidence requires review before changing payment method.');
         if (intent.payment && input.paymentMethod === 'instapay') {
@@ -219,10 +262,12 @@ async function placeOrderCore(owner, input, userId, { trackingConsentId = null }
         await runGiftBoxCheckoutTestHook(capability, owner, 'beforePolicyFence', { session, quote });
         await fenceGiftBoxCheckoutPolicies(quote.policyFences, session);
         await fenceGiftBoxPersonalization(quote.cart.items, session);
-        const order = new Order({ paymentPolicyVersion: ALL_METHODS_POLICY, ...(hasEngraving || quote.cart.items.some(line => line.photoSelection || line.addOnItems?.length || Object.keys(line.personalization || {}).length) ? { cartAddOperations: quote.cart.document.addOperations } : {}), ...(hasEngraving ? { engravingPaymentPolicy: UPFRONT_ENGRAVING_POLICY, engraving: initialEngravingWorkflow(quote.cart.items) } : {}), owner, userId: userId || null, trackingConsentId, checkoutKey: input.checkoutKey, requestHash, orderNumber: generateOrderNumber(), customer: normalized.customer.addressVersion ? { ...normalized.customer, address: [normalized.customer.city, normalized.customer.street, ...(normalized.customer.addressVersion === 'delivery-address-v3' ? ['building', 'floor', 'apartment'].filter(key => normalized.customer[key]).map(key => `${key[0].toUpperCase()}${key.slice(1)}: ${normalized.customer[key]}`) : [normalized.customer.building])].filter(Boolean).join(', ') } : normalized.customer,
+        const grouped = hasEngraving || hasGifts || quote.pending.length > 0;
+        const order = new Order({ ...(quote.pending.length ? { pendingExtrasVersion: PENDING_EXTRAS_VERSION,
+          pendingExtrasConsent: { at: new Date(), fingerprint: quote.fingerprint } } : {}), paymentPolicyVersion: ALL_METHODS_POLICY, ...(hasEngraving || quote.cart.items.some(line => line.photoSelection || line.addOnItems?.length || Object.keys(line.personalization || {}).length) ? { cartAddOperations: quote.cart.document.addOperations } : {}), ...(hasEngraving ? { engravingPaymentPolicy: UPFRONT_ENGRAVING_POLICY, engraving: initialEngravingWorkflow(quote.cart.items) } : {}), owner, userId: userId || null, trackingConsentId, checkoutKey: input.checkoutKey, requestHash, orderNumber: generateOrderNumber(), customer: normalized.customer.addressVersion ? { ...normalized.customer, address: [normalized.customer.city, normalized.customer.street, ...(normalized.customer.addressVersion === 'delivery-address-v3' ? ['building', 'floor', 'apartment'].filter(key => normalized.customer[key]).map(key => `${key[0].toUpperCase()}${key.slice(1)}: ${normalized.customer[key]}`) : [normalized.customer.building])].filter(Boolean).join(', ') } : normalized.customer,
           ...(quote.delivery.selection ? { delivery: quote.delivery.selection } : {}),
-          lines: quote.cart.items.map(snapshotOrderLine), totals: quote.totals, inventoryClaims, uploadIds, accountingVersion: hasEngraving || hasGifts ? 2 : 1, ...((hasEngraving || hasGifts) ? { paymentGroups: initialPaymentGroups(quote.cart.items, quote.totals, input.paymentMethod, UPFRONT_ENGRAVING_POLICY), ...(quote.cart.items.some(line => !isEngravingKind(line.kind)) ? { merchandiseFulfillment: 'received' } : {}) } : {}), personalized, allowedPaymentMethods: ['cod', 'instapay'], charges: [...(quote.cart.items.some(line => !isEngravingKind(line.kind)) && quote.totals.shippingPiastres === null ? [pendingShipping()] : []), ...(hasEngraving ? [{ ...pendingShipping(), id: 'return_shipping', label: 'Item handoff / return' }] : [])], responseState: 'clear',
-          paymentMethod: input.paymentMethod, paymentState: input.paymentMethod === 'cod' ? 'unpaid' : quote.totals.totalPiastres === 0 ? 'paid' : 'awaiting_transfer',
+          lines: quote.cart.items.map(snapshotOrderLine), totals: quote.totals, inventoryClaims, uploadIds, accountingVersion: grouped ? 2 : 1, ...(grouped ? { paymentGroups: initialPaymentGroups(quote.cart.items, quote.totals, input.paymentMethod, UPFRONT_ENGRAVING_POLICY), ...(quote.cart.items.some(line => !isEngravingKind(line.kind)) ? { merchandiseFulfillment: 'received' } : {}) } : {}), personalized, allowedPaymentMethods: ['cod', 'instapay'], charges: [...makePendingCharges(quote.pending, new Date()), ...(quote.cart.items.some(line => !isEngravingKind(line.kind)) && quote.totals.shippingPiastres === null ? [pendingShipping()] : []), ...(hasEngraving ? [{ ...pendingShipping(), id: 'return_shipping', label: 'Item handoff / return' }] : [])], responseState: 'clear',
+          paymentMethod: input.paymentMethod, paymentState: input.paymentMethod === 'cod' ? 'unpaid' : quote.totals.totalPiastres === 0 ? quote.pending.length ? 'unpaid' : 'paid' : 'awaiting_transfer',
           history: [{ at: new Date(), event: 'order_received', actor: userId ? 'customer' : 'guest' }] });
         for (const discount of quote.totals.applied.filter(value => value.kind === 'discount')) {
           const count = userId ? await DiscountRedemption.countDocuments({ userId, discountId: discount.id, reversedAt: null }).session(session) : 0;
@@ -320,7 +365,7 @@ export async function changeOrderState(id, owner, input, actor) {
       const financial = await orderAccounting(order, {session});
       const group = financial.groups.find(group => group.id === 'merchandise');
       if (!['returned','delivery_failed'].includes(next) && group.method === 'instapay' && group.outstandingPiastres > 0) throw commerceError(409, 'PAYMENT_VERIFICATION_REQUIRED', 'Verify the merchandise payment before preparing it. Engraving remains separate.');
-      if (['out_for_delivery','delivered'].includes(next) && financial.charges.some(charge => charge.id !== 'return_shipping' && (charge.state !== 'accepted' || charge.collectionMethod === 'instapay' && charge.outstandingPiastres > 0))) throw commerceError(409, 'CHARGE_ACCEPTANCE_REQUIRED', 'Resolve and collect any agreed InstaPay delivery charge before dispatch.');
+      if (['out_for_delivery','delivered'].includes(next) && financial.charges.some(charge => charge.id !== 'return_shipping' && (charge.state !== 'accepted' && !(charge.kind === 'pending_merchandise' && charge.state === 'removed') || charge.collectionMethod === 'instapay' && charge.outstandingPiastres > 0))) throw commerceError(409, 'CHARGE_ACCEPTANCE_REQUIRED', 'Resolve and collect any agreed InstaPay delivery charge before dispatch.');
       if (['returned','delivery_failed'].includes(next) && !(input.publicReason || input.internalNote)?.trim()) throw commerceError(400, 'REASON_REQUIRED', 'Record the actual delivery or return circumstances.');
       const fulfillmentState = overallFulfillment(order, order.engraving, next);
       const future = {...order.toObject(),merchandiseFulfillment:next,fulfillmentState};

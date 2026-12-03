@@ -3,6 +3,7 @@ import { ComponentOption } from '../models/ComponentOption.js';
 import { Category } from '../models/Category.js';
 import CustomizationTemplate from '../models/CustomizationTemplate.js';
 import BundleRule from '../models/BundleRule.js';
+import { signatureProductStockFilter } from './signature-add-ons.js';
 import { publicProductFilter } from '../catalog/product-policy.js';
 import { assertDatabaseWriteAllowed } from '../config/database-safety.js';
 import { env } from '../config/env.js';
@@ -35,7 +36,7 @@ export function aggregateClaims(lines) {
       const previous = claims.get(key);
       const quantity = (previous?.quantity || 0) + claim.quantity;
       if (!Number.isSafeInteger(quantity) || quantity < 1) throw commerceError(400, 'INVALID_QUANTITY', 'Inventory quantity exceeds supported limits.');
-      if (previous && (previous.mode !== claim.mode || claim.kind === 'gift_box_component' && !sameGiftInventoryApproval(previous, claim))) {
+      if (previous && (previous.mode !== claim.mode || Boolean(previous.pendingPrice) !== Boolean(claim.pendingPrice) || claim.kind === 'gift_box_component' && !sameGiftInventoryApproval(previous, claim))) {
         throw commerceError(409, 'INVENTORY_CHANGED', 'Inventory approval changed. Review your cart.');
       }
       claims.set(key, { ...claim, quantity });
@@ -69,7 +70,7 @@ export async function consumeInventory(lines, applied, session) {
     } else throw inventorySourceError();
   }
   for (const [id, entries] of byProduct) {
-    const filter = { ...publicProductFilter(), _id: id, 'inventory.available': true };
+    const filter = { ...(entries.some(claim => !claim.pendingPrice) ? publicProductFilter() : signatureProductStockFilter()), _id: id, 'inventory.available': true };
     // Inventory changes are also admin editing boundaries. A stale merchant
     // form must not restore pre-order quantities after a completed checkout.
     const increment = { commerceRevision: 1, __v: 1 }, arrayFilters = [];
@@ -82,6 +83,7 @@ export async function consumeInventory(lines, applied, session) {
           arrayFilters.push({ [`v${index}.key`]: claim.variantKey });
         }
       } else {
+        if (claim.pendingPrice) filter['inventory.approved'] = true;
         filter['inventory.mode'] = claim.mode;
         if (claim.mode === 'tracked') { filter['inventory.quantity'] = { $gte: claim.quantity }; increment['inventory.quantity'] = -claim.quantity; }
       }

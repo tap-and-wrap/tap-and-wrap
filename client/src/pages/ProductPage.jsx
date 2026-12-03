@@ -20,6 +20,8 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
 import { productDetailQuery } from '../services/public-route-queries.js';
 import ProductCard from '../components/ProductCard.jsx';
+import ProductDelivery from '../components/ProductDelivery.jsx';
+import ProductWhatsApp from '../components/ProductWhatsApp.jsx';
 import { formatCatalogPrice, variantLabel } from '../utils/catalog.js';
 import { useCart } from '../commerce/CartContext.jsx';
 import ConfiguredFields, { validateConfiguredFields } from '../commerce/ConfiguredFields.jsx';
@@ -65,6 +67,12 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
   const [failedImages, setFailedImages] = useState([]);
   const [inspection, setInspection] = useState(false);
   const [extras, setExtras] = useState(draft.extras || []);
+  const [extrasChoices, setExtrasChoices] = useState(draft.extrasChoices || []);
+  const extraItems = [...(product.signatureAddOns?.items || []), ...extrasChoices];
+  function acceptExtras(rows, choices) {
+    setExtras(rows);
+    setExtrasChoices(choices);
+  }
   const [activeImage, setActiveImage] = useState(() => {
     const index = preview ? (product.gallerySlots || []).findIndex(slot => slot.isMain) : (product.galleryUrls || []).indexOf(product.mainImageUrl);
     return index < 0 ? product.galleryUrls?.length && product.mainImageUrl ? product.galleryUrls.length : 0 : index;
@@ -72,7 +80,7 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
   const thumbnailStrip = useRef(null), imageSwipe = useRef(null);
   const [variantKey, setVariantKey] = useState(draft.variantKey || '');
   const [quantity, setQuantity] = useState(draft.quantity || 1);
-  useEffect(() => { draft.variantKey = variantKey; draft.quantity = quantity; draft.extras = extras; }, [draft, variantKey, quantity, extras]);
+  useEffect(() => { draft.variantKey = variantKey; draft.quantity = quantity; draft.extras = extras; draft.extrasChoices = extrasChoices; }, [draft, variantKey, quantity, extras, extrasChoices]);
   const [showSticky, setShowSticky] = useState(false);
   const purchaseRef = useRef(null);
   const variantId = useId();
@@ -99,9 +107,9 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
   const enquiryRequired = !preview && !outOfStock && (product.browseOnly === true || !approvedPrice || product.orderingAvailable !== true || variant?.orderingAvailable === false);
   const orderingAvailable = !preview && !enquiryRequired && approvedPrice && product.orderingAvailable === true && (!variant || variant.orderingAvailable === true);
   const enquiryUrl = productEnquiryUrl(product, extras.flatMap(row => {
-    const match = product.signatureAddOns?.items.find(item => item.kind === row.kind && item.id === row.id && (item.variantKey || null) === (row.variantKey || null));
+    const match = extraItems.findLast(item => item.kind === row.kind && item.id === row.id && (item.variantKey || null) === (row.variantKey || null));
     return match?.available ? [[row.quantity + ' × ' + match.name, match.variantLabel].filter(Boolean).join(' · ')] : [];
-  }));
+  }), variant ? variantLabel(variant) : '');
   const maximumQuantity = quantityLimit(variant?.inventory || product.inventory);
   const displayPrice = approvedPrice ? formatCatalogPrice(price) : 'Price on Request';
   const personalizationFields = product.personalization?.fields || [];
@@ -209,7 +217,6 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
           <p className="catalog-price product-price"><span>{displayPrice}</span></p>
           <p className={`product-stock-status ${orderingAvailable ? '' : 'is-unavailable'}`}>{preview ? 'Preview only · Ordering disabled' : outOfStock ? 'Out of Stock' : enquiryRequired ? approvedPrice ? 'Online purchase unavailable · Enquire on WhatsApp' : 'Price and availability on request' : orderingAvailable ? (variant?.inventory || product.inventory)?.mode === 'made_to_order' ? 'Made by Request' : 'Available' : 'Currently unavailable'}</p>
           {product.shortDescription && <p className="product-intro">{product.shortDescription}</p>}
-          {product.contents?.length > 0 && <section className="product-contents" aria-label="What's inside"><h2>What&apos;s inside</h2><ul>{product.contents.map((item, index) => <li key={index}>{item.label}{item.quantity > 1 && <span> × {item.quantity}</span>}</li>)}</ul></section>}
           <form ref={purchaseRef} className="product-purchase-section" aria-label="Product options" onSubmit={addProduct} noValidate aria-busy={adding}>
             {variants.length > 0 && <div className="commerce-field"><label htmlFor={variantId}>Choose size / color</label>
               <Select id={variantId} value={variantKey} disabled={adding || uncertain || photoBusy} {...fieldErrorProps(variantId, fieldErrors.variant)} required onChange={(event) => {
@@ -224,8 +231,8 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
               <FieldError id={variantId}>{fieldErrors.variant}</FieldError>
             </div>}
             {!photoEditId && !requiresPersonalization && personalizationFields.length > 0 && <fieldset className="product-personalization"><legend>Personalize your gift</legend><p>Text personalization is free.</p><ConfiguredFields fields={personalizationFields} values={personalization} onChange={setPersonalization} errors={fieldErrors} disabled={preview || adding || uncertain || photoBusy || enquiryRequired} /></fieldset>}
-            {!preview && !photoEditId && <SignatureExtras configuration={product.signatureAddOns} selected={extras} onChange={setExtras} disabled={adding || uncertain} enquiry={!orderingAvailable}/>}
-            {orderingAvailable && extras.length > 0 && <p className="product-estimate" aria-live="polite">Estimated total <strong>{formatCatalogPrice((price + extrasAmount(product.signatureAddOns?.items || [], extras)) * quantity)}</strong></p>}
+            {!preview && !photoEditId && <SignatureExtras configuration={product.signatureAddOns} hostId={product._id} hostQuantity={quantity} selected={extras} selectedItems={extrasChoices} onChange={acceptExtras} disabled={adding || uncertain}/>}
+            {orderingAvailable && extras.length > 0 && <p className="product-estimate" aria-live="polite">{extras.some(row => row.priceState === 'pending') ? 'Confirmed items estimate' : 'Estimated total'} <strong>{formatCatalogPrice((price + extrasAmount(extraItems, extras)) * quantity)}</strong></p>}
             <div className="product-quantity-row">
               <label htmlFor={quantityId}>Quantity</label>
               <div className="product-quantity-controls">
@@ -239,9 +246,9 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
               {complete && <><p className="commerce-muted">Your personalization is ready. Photos are still private on this device until Add to Cart.</p><PersonalizationSummary values={personalization} definitions={personalizationFields} /></>}
             </>}
             {!preview && orderingAvailable && (product.personalization?.acceptCustomerPhotos === true || photoEditId) && <ProductPhotoPurchase product={product} variantKey={variant?.key || null} quantity={quantity} baseFields={personalizationFields} baseValues={personalization} addOns={extras} editId={photoEditId} onMode={setPhotoBuying} onBusy={setPhotoBusy} onHydrate={line => { setVariantKey(line.variantKey || ''); setQuantity(line.quantity); }}/>}
-            {enquiryRequired ? <a className="button button-dark product-purchase-button" href={enquiryUrl} target="_blank" rel="noopener noreferrer">Enquire on WhatsApp</a>
+            {enquiryRequired ? <ProductWhatsApp className="button button-dark product-purchase-button" href={enquiryUrl} enquiry/>
               : !photoBuying && (!requiresPersonalization || complete || preview) && <button type="submit" className="button button-dark product-purchase-button" disabled={!orderingAvailable || adding || cart.pending || requiresPersonalization && !personalizationValid && !uncertain} aria-describedby="product-ordering-notice">{preview ? 'Ordering disabled' : adding ? 'Adding…' : uncertain ? 'Retry same Add to Cart' : orderingAvailable ? 'Add to Cart' : 'Out of Stock'}</button>}
-            {!preview && !enquiryRequired && <a className="catalog-secondary-button product-whatsapp" href={enquiryUrl} target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a>}
+            {!preview && !enquiryRequired && <ProductWhatsApp className="catalog-secondary-button product-whatsapp" href={enquiryUrl}/>}
             {uncertain && <p role="alert">The add response is unconfirmed. Retry the same request or review your cart before adding another item. Reloading clears this local retry; check the cart first.</p>}
             {addError && <p role="alert" className="error-text">{addError}</p>}
             {adding && <p className="upload-progress" role="status"><progress aria-label="Adding your gift"/>{uploadStatus || 'Preparing your item…'}</p>}
@@ -249,9 +256,20 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
             {canCustomize && !enquiryRequired && <Link className="catalog-secondary-button product-customize-button" to={`${productHref(product)}/customize`}>Customize This</Link>}
           </form>
           <div className="product-accordions">
-            {product.description && <details open><summary>Description</summary><div className="product-description">{product.description}</div></details>}
-            <details><summary>Product details</summary><div>{product.sku && <p>SKU: {product.sku}</p>}{product.subcategory?.name && <p>Subcategory: {product.subcategory.name}</p>}<p>{enquiryRequired ? 'Ask us to confirm availability.' : product.inventory?.mode === 'made_to_order' ? 'Made by Request' : preview ? 'Inventory approval is shown in the preview notice.' : 'Availability is shown above.'}</p></div></details>
-            <details><summary>Delivery</summary><div><p>See delivery choices at checkout. Available dates and fees depend on your order and destination.</p></div></details>
+            <details open><summary>Description</summary><div>
+              <div className="product-description">{product.description || product.shortDescription || 'Ask the store for more about this gift.'}</div>
+              {(product.sku || product.subcategory?.name) && <dl className="product-description-facts">
+                {product.sku && <div><dt>SKU</dt><dd>{product.sku}</dd></div>}
+                {product.subcategory?.name && <div><dt>Subcategory</dt><dd>{product.subcategory.name}</dd></div>}
+              </dl>}
+            </div></details>
+            {(product.commercialCollection === 'signature' || product.contents?.length > 0) && <details>
+              <summary>What&apos;s inside</summary>
+              <div>{product.contents?.length ? <ul className="product-contents-list">{product.contents.map(({label,quantity},index) => <li key={index}>
+                <span>{label}</span>{Number.isInteger(quantity) && quantity > 0 && <span className="product-content-quantity" aria-label={`Quantity ${quantity}`}>&times; {quantity}</span>}
+              </li>)}</ul> : <p>The contents haven&apos;t been listed yet. Ask the store what&apos;s included.</p>}</div>
+            </details>}
+            <ProductDelivery/>
           </div>
         </section>
       </div>
@@ -261,7 +279,7 @@ function ProductContentBody({ product, relatedProducts = [], preview = false, pr
       {relatedProducts.length > 0 && <section className="product-related" aria-labelledby="product-related-heading"><h2 id="product-related-heading">You May Also Like</h2><div className="catalog-grid catalog-related-grid">{relatedProducts.slice(0, 4).map((item) => <ProductCard key={item._id} product={item} />)}</div></section>}
       {showSticky && <div className="product-sticky-bar" aria-label="Purchase options">
         <div><p>{product.name}</p><span>{displayPrice}</span></div>
-        {enquiryRequired ? <a className="button button-dark" href={enquiryUrl} target="_blank" rel="noopener noreferrer">Enquire on WhatsApp</a>
+        {enquiryRequired ? <ProductWhatsApp className="button button-dark" href={enquiryUrl} enquiry/>
           : orderingAvailable && requiresPersonalization ? <button type="button" className="button button-dark" disabled={adding || uncertain} onClick={() => complete ? focusOptions() : setCustomizing(true)}>{complete ? 'Review personalization' : 'Customize This'}</button>
           : orderingAvailable && product.requiresOptions ? <button type="button" className="button button-dark" onClick={focusOptions}>Choose Options</button>
           : <button type="button" className="button button-dark" disabled={!orderingAvailable || adding || photoBusy || cart.pending} onClick={() => purchaseRef.current.requestSubmit()}>{orderingAvailable ? 'Add to Cart' : 'Out of Stock'}</button>}

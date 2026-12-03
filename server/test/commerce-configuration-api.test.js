@@ -338,6 +338,7 @@ test('merchant can activate exact delivery rates in one save and stale saves con
   const initial = await request('/api/v1/commerce/shipping');
   assert.equal(initial.status, 200); assert.equal(initial.data.governorates.length, 27);
   assert.deepEqual(initial.data.rates, { cairoGizaPiastres: null, otherGovernoratesPiastres: null });
+  assert.deepEqual(initial.data.deliveryOptions, { sameDay:true, tomorrow:true, scheduled:true });
   const body = { expectedRevision: 0, cairoGizaPiastres: 9500, otherGovernoratesPiastres: 12500, approved: true };
   const saved = await request(path, { method:'PATCH', body });
   assert.equal(saved.status, 200, JSON.stringify(saved.error));
@@ -349,6 +350,15 @@ test('merchant can activate exact delivery rates in one save and stale saves con
   assert.equal(stale.status, 409);
   assert.equal(stale.error.code, 'EDIT_CONFLICT');
   assert.equal((await request('/api/v1/commerce/shipping')).data.rates.cairoGizaPiastres, 9500);
+  const configured = await request(path, {method:'PATCH',body:{
+    ...body, expectedRevision:1, deliveryRules:{
+      sameDay:false,tomorrow:true,scheduled:false,cutoff:null,preparationDays:0,madeToOrderDays:0,horizonDays:7,destinations:['cairo'],unavailableDates:[],
+    },
+  }});
+  assert.equal(configured.status,200,JSON.stringify(configured.error));
+  const publicDelivery = (await request('/api/v1/commerce/shipping')).data;
+  assert.deepEqual(publicDelivery.deliveryOptions,{sameDay:false,tomorrow:true,scheduled:false});
+  assert.deepEqual(Object.keys(publicDelivery).sort(),['deliveryOptions','governorates','rates']);
 });
 
 test('admin promotion mutations validate configured references and cannot reset redemption counts', async () => {

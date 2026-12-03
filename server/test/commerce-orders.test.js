@@ -67,6 +67,27 @@ async function makeProduct(overrides = {}) {
     visibility: 'public', status: 'ready', ...overrides });
 }
 
+test('discount validation has an isolated bound and never consumes the authoritative quote lane', async () => {
+  const client = browserClient();
+  const checkoutKey = randomUUID();
+  await client.request(`${ROOT}/cart/items`, { method:'POST', body:{ productId:String(product._id), quantity:1 } });
+  const send = body => client.request(`${ROOT}/checkout/discount-candidate`, { method:'POST', body });
+  const payload = { checkoutKey, paymentMethod:'cod', discountCode:'UNAVAILABLE' };
+  assert.equal((await send(payload)).status,403);
+  env.checkoutEnabled = true;
+  assert.equal((await send({...payload,totalPiastres:1})).status,400);
+  const initial = await review(client,{checkoutKey});
+  for (let attempt = 0; attempt < 18; attempt++) {
+    const checked = await send({...payload,base:{fingerprint:initial.quote.fingerprint,quoteSequence:initial.quote.quoteSequence}});
+    assert.equal(checked.status,200);
+    assert.equal(data(checked).rejection.baseVerified,true);
+  }
+  const limited = await send(payload);
+  assert.equal(limited.status,429);
+  assert.equal(limited.body.error.code,'DISCOUNT_RATE_LIMIT');
+  assert.equal((await review(client,{checkoutKey})).quote.quoteSequence,initial.quote.quoteSequence + 1);
+});
+
 function browserClient() {
   const cookies = new Map();
   const csrf = makeCsrfToken(env.sessionSecret);

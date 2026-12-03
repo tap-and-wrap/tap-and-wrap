@@ -15,17 +15,26 @@ export default function SignatureAddOnsSettings() {
   </section>;
 }
 
+const emptyScope = { scope: 'all_other', categoryIds: [], excludedCategoryIds: [], excludedProductIds: [] };
+const toDraft = settings => ({ ...settings, expanded: settings.expanded && Object.fromEntries(
+  Object.entries(settings.expanded).map(([key, value]) => [key, Array.isArray(value) ? value.join(' ') : value])) });
+const idList = value => (value || '').trim().split(/[\s,]+/).filter(Boolean);
+
 function Settings({ initial, reload }) {
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraft] = useState(() => toDraft(initial));
   const components = useGiftAdminList('add-on-components');
   const cache = useQueryClient();
   const save = useMutation({
     mutationFn: async () => (await safePatch('/admin/signature-add-ons', {
       expectedRevision: draft.revision, maxPerBox: Number(draft.maxPerBox),
       items: draft.items.map(row => ({ ...row, maxQuantity: Number(row.maxQuantity) })),
+      expanded: draft.expanded ? {
+        scope: draft.expanded.scope, pendingPrice: draft.expanded.pendingPrice === true, categoryIds: idList(draft.expanded.categoryIds),
+        excludedCategoryIds: idList(draft.expanded.excludedCategoryIds), excludedProductIds: idList(draft.expanded.excludedProductIds),
+      } : null,
     })).data.data,
     onSuccess: async result => {
-      setDraft(result);
+      setDraft(toDraft(result));
       await Promise.all([reload(), invalidateAdminDependencies(cache, 'products')]);
     },
   });
@@ -39,6 +48,7 @@ function Settings({ initial, reload }) {
     [next[from], next[to]] = [next[to], next[from]];
     replace(next);
   };
+  const setExpanded = expanded => setDraft(current => ({ ...current, expanded }));
   return <AdminForm error={save.error} onSubmit={event => { event.preventDefault(); save.mutate(); }}>
     <p>Choose the extras and quantities offered alongside signature boxes that inherit these settings.</p>
     <fieldset disabled={save.isPending} className="admin-form-fields">
@@ -64,12 +74,26 @@ function Settings({ initial, reload }) {
         <ul>{components.data?.components.map(item => <li key={item.id}><button type="button" disabled={draft.items.length >= 50 || selected('component', item.id)}
           onClick={() => add('component', item.id)}>Add {item.name}</button></li>)}</ul>
       </details>
+      <details><summary>Expanded catalogue policy</summary>
+        <p>Applies to inheriting Signature Boxes when expanded selection is enabled for the storefront. Existing disabled extras and custom host choices still apply.</p>
+        <label>Catalogue scope<select value={draft.expanded?.scope || ''} onChange={event => setExpanded(event.target.value
+          ? { ...(draft.expanded || emptyScope), scope: event.target.value } : null)}>
+          <option value="">Legacy selection</option><option value="all_other">All suitable Other Gifts</option><option value="categories">Approved categories only</option>
+        </select></label>
+        {draft.expanded && [['categoryIds', 'Approved category IDs'], ['excludedCategoryIds', 'Excluded category IDs'], ['excludedProductIds', 'Excluded product IDs']].map(([field, label]) => <label key={field}>{label}
+          <textarea name={`expanded.${field}`} rows="2" value={draft.expanded[field] || ''}
+            onChange={event => setExpanded({ ...draft.expanded, [field]: event.target.value })}/>
+        </label>)}
+        {draft.expanded && <label><input type="checkbox" checked={draft.expanded.pendingPrice === true}
+          onChange={event => setExpanded({ ...draft.expanded, pendingPrice: event.target.checked })}/>
+          Allow eligible items requiring price confirmation when pending intake is authorized</label>}
+      </details>
       {save.isError && !hasAdminFieldErrors(save.error) && <p role="alert">{adminErrorMessage(save.error)}</p>}
       {save.isSuccess && <p role="status">Signature Box extras saved.</p>}
       <div className="admin-inline"><button className="admin-button">Save signature extras</button>
         <button type="button" className="admin-button admin-button-secondary" onClick={async () => {
           const result = await reload();
-          if (result.isSuccess) { setDraft(result.data); save.reset(); }
+          if (result.isSuccess) { setDraft(toDraft(result.data)); save.reset(); }
         }}>Reload saved extras</button>
       </div>
     </fieldset>

@@ -1,29 +1,23 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getProduct } from '../services/catalog.js';
-import CatalogDialog from '../components/CatalogDialog.jsx';
+import { assertAuthGeneration } from '../services/api.js';
 import { useCart } from './CartContext.jsx';
-import { commerceError } from './api.js';
-import SignatureExtras from './SignatureExtras.jsx';
+import { SignatureExtrasPicker } from './SignatureExtrasPicker.jsx';
 
 export default function EditSignatureExtras({ item, onClose }) {
-  const [selected, setSelected] = useState(item.addOns || []);
-  const [error, setError] = useState('');
-  const { setAddOns, pending } = useCart();
+  const { setAddOns } = useCart();
   const query = useQuery({ queryKey: ['catalog', 'product', item.slug],
     queryFn: ({ signal }) => getProduct(item.slug, signal), enabled: Boolean(item.slug) });
-  async function save(event) {
-    event.preventDefault();
-    setError('');
-    try { await setAddOns(item.id, selected, item.addOnEditToken); onClose(); }
-    catch (caught) { setError(commerceError(caught)); }
+  const product = query.data?.product;
+  async function save(rows, _choices, generation) {
+    assertAuthGeneration(generation);
+    await setAddOns(item.id, rows, item.addOnEditToken);
+    assertAuthGeneration(generation);
+    onClose();
   }
-  return <CatalogDialog title="Edit gift extras" onClose={() => { if (!pending) onClose(); }}><form className="commerce-fields" onSubmit={save}>
-    {query.isPending && item.slug && <p role="status">Loading available extras…</p>}
-    {query.isError && <p role="alert">Could not load new choices. You can still remove saved extras.</p>}
-    <SignatureExtras configuration={query.data?.product?.signatureAddOns} selected={selected} onChange={setSelected} disabled={pending}/>
-    {selected.length > 0 && <button type="button" className="commerce-link-button" disabled={pending} onClick={() => setSelected([])}>Remove all extras</button>}
-    {error && <p role="alert">{error}</p>}
-    <button className="button button-dark" disabled={pending || query.isFetching} type="submit">Save extras</button>
-  </form></CatalogDialog>;
+  return <SignatureExtrasPicker title="Edit gift extras" hostId={product?._id}
+    configuration={product?.signatureAddOns} hostQuantity={item.quantity} selected={item.addOns || []}
+    selectedItems={(item.addOnItems || []).map(extra => ({ ...extra, pricePiastres: extra.unitPricePiastres }))}
+    onSave={save} onClose={onClose} loadingConfiguration={Boolean(item.slug && query.isPending)}
+    configurationError={query.isError} reloadConfiguration={query.refetch}/>;
 }
