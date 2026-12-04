@@ -4,7 +4,7 @@ import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
 import { requireCatalogDatabase } from './catalog.routes.js';
 import {
-  listProducts, getAdminProduct, getAdminProductPreview, createProduct, updateProduct,
+  listProducts, getAdminProduct, getAdminProductPreview, createProduct, updateProduct, updateProductInventory,
   listCategories, getAdminCategory, createCategory, updateCategory,
 } from '../catalog/service.js';
 import {
@@ -57,7 +57,7 @@ router.patch('/products/:id', csrfProtection, async (req, res) => {
 
 router.patch('/products/:id/inventory', csrfProtection, async (req, res) => {
   const { expectedRevision, ...inventory } = parseInput(inventoryUpdateSchema, req.body);
-  res.json({ ok: true, data: { product: await updateProduct(parseObjectId(req.params.id), { inventory, expectedRevision }, { actor: req.user }) } });
+  res.json({ ok: true, data: { product: await updateProductInventory(parseObjectId(req.params.id), { inventory, expectedRevision }, { actor: req.user }) } });
 });
 
 router.patch('/products/:id/publication', csrfProtection, async (req, res) => {
