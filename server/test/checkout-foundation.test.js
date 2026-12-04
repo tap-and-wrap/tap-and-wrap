@@ -20,6 +20,7 @@ import DiscountCode from '../src/models/DiscountCode.js';
 import { env } from '../src/config/env.js';
 import { addCartItem } from '../src/commerce/cart.js';
 import { prepareCheckout, placeOrder, changeOrderState } from '../src/commerce/orders.js';
+import { prepareCheckoutPayment } from '../src/commerce/checkout-payment.js';
 import { mutateOrderAccounting, orderAccounting } from '../src/commerce/order-accounting.js';
 import { signUpload, completeUpload } from '../src/commerce/uploads.js';
 import { createMemoryStorage, setStorageForTests } from '../src/commerce/storage.js';
@@ -73,47 +74,70 @@ test('COD creates merchandise-only immutable snapshot with null pending shipping
   assert.equal(await ShippingConfig.countDocuments(), 0);
   assert.equal((await placeOrder(owner, body)).id, order.id); assert.equal((await Product.findById(product._id)).inventory.quantity, 9);
 });
-test('explicitly approved delivery is included once in COD order total and no post-order shipping charge exists', async () => {
+test('legacy approved rates do not affect new COD orders or overwrite past delivery terms', async () => {
   await ShippingConfig.create({ key:'egypt-v1', cairoGizaPiastres:9500, otherGovernoratesPiastres:12000, approved:true });
   const { order, quote, body } = await create('cod');
   assert.equal(quote.totals.subtotalPiastres,12000);
-  assert.equal(quote.totals.shippingPiastres,9500);
-  assert.equal(quote.totals.totalPiastres,21500);
-  assert.equal(order.totals.totalPiastres,21500);
+  assert.equal(quote.totals.shippingPiastres,null);
+  assert.equal(quote.totals.totalPiastres,12000);
+  assert.equal(order.totals.totalPiastres,12000);
   const saved=await Order.findById(order.id);
-  assert.equal(saved.charges.some(charge=>charge.id==='shipping'), false);
+  assert.equal(saved.charges.some(charge=>charge.id==='shipping'), true);
   assert.equal(saved.responseState,'clear');
   assert.equal(saved.followUpDueAt,undefined);
-  const financial=await orderAccounting(saved);
-  assert.equal(financial.agreedTotalPiastres,21500);
-  assert.equal(financial.unresolvedCharges,0);
-  const presented=await presentOrder(saved,{admin:true});
+  assert.equal((await orderAccounting(saved)).unresolvedCharges,1);
+  assert.equal((await placeOrder(owner,body)).id,order.id);
+  await Order.collection.updateOne({ _id: saved._id }, { $set: { 'totals.shippingPiastres': 9500, 'totals.totalPiastres': 21500, charges: [] } });
+  const historical = await Order.findById(order.id);
+  const presented=await presentOrder(historical,{admin:true});
   assert.equal(presented.shipping.amountPiastres,9500);
   assert.equal(presented.shipping.state,'included_in_checkout');
   assert.equal((await placeOrder(owner,body)).id,order.id);
 });
 
-test('merchant delivery changes between quote and submission reject a stale immutable quote without creating an order', async () => {
+test('changing retired rates between quote and submission leaves the pending-delivery quote intact', async () => {
   const config=await ShippingConfig.create({key:'egypt-v1',cairoGizaPiastres:9000,otherGovernoratesPiastres:12000,approved:true});
   await addCartItem(owner,{productId:String(product._id),quantity:1});
   const checkoutKey=randomUUID();
   const intent=await prepareCheckout(owner,{checkoutKey,paymentMethod:'cod',governorate:'cairo'});
-  assert.equal(intent.totals.totalPiastres,21000);
+  assert.equal(intent.totals.totalPiastres,12000);
   await ShippingConfig.updateOne({_id:config._id},{$set:{cairoGizaPiastres:11000},$inc:{__v:1}});
-  await assert.rejects(placeOrder(owner,{checkoutKey,paymentMethod:'cod',customer}),{code:'CHECKOUT_CHANGED'});
-  assert.equal(await Order.countDocuments(),0);
-  assert.equal((await Product.findById(product._id)).inventory.quantity,10);
+  const order = await placeOrder(owner,{checkoutKey,paymentMethod:'cod',customer});
+  assert.equal(order.totals.totalPiastres,12000);
+  assert.equal(order.totals.shippingPiastres,null);
+  assert.equal(await Order.countDocuments(),1);
+  assert.equal((await Product.findById(product._id)).inventory.quantity,9);
 });
 
-test('approved shipping is present in the same InstaPay transfer amount and cannot be added as an extra later charge', async () => {
+test('InstaPay excludes obsolete fixed delivery and permits a separate agreed charge', async () => {
   await ShippingConfig.create({key:'egypt-v1',cairoGizaPiastres:9000,otherGovernoratesPiastres:12000,approved:true});
   const {quote,order}=await create('instapay');
-  assert.equal(quote.totals.totalPiastres,21000);
-  assert.equal(order.totals.shippingPiastres,9000);
+  assert.equal(quote.totals.totalPiastres,12000);
+  assert.equal(order.totals.shippingPiastres,null);
   const saved=await Order.findById(order.id);
-  assert.equal(saved.charges.some(charge=>charge.id==='shipping'),false);
-  assert.equal((await orderAccounting(saved)).agreedTotalPiastres,21000);
-  await assert.rejects(operation(order.id,{action:'quote_charge',chargeId:'shipping',pricing:'quoted',amountPiastres:9000,collectionMethod:'cod'}));
+  assert.equal(saved.charges.some(charge=>charge.id==='shipping'),true);
+  assert.equal((await orderAccounting(saved)).agreedTotalPiastres,12000);
+  await acceptDelivery(order.id,9000,'cod');
+  assert.equal((await orderAccounting(await Order.findById(order.id))).agreedTotalPiastres,21000);
+});
+
+test('an issued InstaPay reference with a legacy fixed delivery fee requires recovery', async () => {
+  await ShippingConfig.create({ key:'egypt-v1', cairoGizaPiastres:9000, otherGovernoratesPiastres:12000, approved:true });
+  await addCartItem(owner,{ productId:String(product._id), quantity:1 });
+  const input = { checkoutKey:randomUUID(), paymentMethod:'instapay', governorate:'cairo' };
+  const quote = await prepareCheckout(owner, input);
+  const key = { owner, checkoutKey:input.checkoutKey };
+  const legacyFingerprint = 'a'.repeat(64);
+  await CheckoutIntent.collection.updateOne(key, { $set: {
+    fingerprint: legacyFingerprint, 'quote.shippingPiastres': 9000, 'quote.totalPiastres': 21000,
+  } });
+  const payment = await prepareCheckoutPayment(owner, input.checkoutKey, legacyFingerprint,
+    [{ id:'merchandise', method:'instapay', amountPiastres:21000 }]);
+  assert.equal(quote.totals.totalPiastres,12000);
+  assert.equal(payment.amountPiastres,21000);
+  const original = await CheckoutIntent.collection.findOne(key);
+  await assert.rejects(prepareCheckout(owner, input), { code:'CHECKOUT_PAYMENT_CHANGED' });
+  assert.deepEqual(await CheckoutIntent.collection.findOne(key), original);
 });
 
 test('InstaPay order-first proof ownership, rejection, replacement and retry preserve retained files without marking Paid', async () => {

@@ -123,7 +123,7 @@ export async function mockCommerce(page, options = {}) {
         return success(route, { basePricePiastres: product.pricePiastres, adjustmentPiastres: quote.adjustmentPiastres, unitPricePiastres: product.pricePiastres + quote.adjustmentPiastres });
       } catch (error) { return failure(route, error.message); }
     }
-    if (path === '/commerce/checkout/config') return success(route, { enabled: options.checkoutEnabled === true, discountCandidateValidation: true, shippingStatus: state.shipping.approved ? 'included_in_checkout' : 'pending_confirmation', instaPayNumber: '01060673073', governorates: [{ id: 'cairo', name: 'Cairo', shippingPiastres: 9000 }, { id: 'alexandria', name: 'Alexandria', shippingPiastres: 12000 }] });
+    if (path === '/commerce/checkout/config') return success(route, { enabled: options.checkoutEnabled === true, discountCandidateValidation: true, shippingStatus: 'pending_confirmation', instaPayNumber: '01060673073', governorates: [{ id: 'cairo', name: 'Cairo' }, { id: 'alexandria', name: 'Alexandria' }] });
     if (path === '/commerce/checkout/discount-candidate') {
       const subtotalPiastres = state.cart.subtotalPiastres;
       if (payload.discountCode !== 'ISOLATED') return success(route, { checkoutKey: payload.checkoutKey, rejection: { code: 'DISCOUNT_UNAVAILABLE', message: 'This discount code is not available.', baseVerified: true } });
@@ -147,7 +147,7 @@ export async function mockCommerce(page, options = {}) {
     if (path === '/commerce/checkout/quote') {
       expect(payload.checkoutKey).toBeTruthy(); expect(['cod', 'instapay']).toContain(payload.paymentMethod);
       const subtotalPiastres = state.cart.subtotalPiastres; const discountPiastres = payload.discountCode === 'ISOLATED' ? 2500 : 0;
-      const shippingPiastres = state.shipping.approved && payload.governorate ? (['cairo','giza'].includes(payload.governorate) ? state.shipping.cairoGizaPiastres : state.shipping.otherGovernoratesPiastres) : null;
+      const shippingPiastres = null;
       state.quotedTotals={subtotalPiastres,discountPiastres,shippingPiastres,totalPiastres:subtotalPiastres-discountPiastres+(shippingPiastres??0)};
       return success(route, { fingerprint: `fixture-${subtotalPiastres}-${discountPiastres}-${payload.governorate||'unset'}-${shippingPiastres}`, totals:state.quotedTotals, payment:payload.paymentMethod==='instapay'?payments.get(payload.checkoutKey):null, ...(options.deliveryChoices ? { delivery: { choices: payload.governorate ? options.deliveryChoices : [], selection: payload.delivery || null } } : {}) });
     }
@@ -176,7 +176,7 @@ export async function mockCommerce(page, options = {}) {
     if (path === '/admin/commerce/orders') return success(route, { orders: [state.order], pagination: pagination(1) });
     if (path === '/admin/commerce/shipping') {
       if (method === 'PATCH') {
-        expect(Object.keys(payload).sort()).toEqual(['approved', 'cairoGizaPiastres', 'deliveryRules', 'expectedRevision', 'otherGovernoratesPiastres']);
+        expect(Object.keys(payload).sort()).toEqual(['deliveryRules', 'expectedRevision']);
         if (payload.expectedRevision !== state.shipping.revision) return conflict(route);
         const { expectedRevision: _expected, ...patch } = payload;
         Object.assign(state.shipping, patch, { revision: state.shipping.revision + 1 });

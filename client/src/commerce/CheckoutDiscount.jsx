@@ -1,11 +1,13 @@
+import { useEffect, useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
 import { FieldError, fieldErrorProps } from '../components/FormFeedback.jsx';
 import { commerceError, money } from './api.js';
 
 export function discountFeedback(error) {
   if (Number.isSafeInteger(error.minimumSubtotalPiastres) && Number.isSafeInteger(error.qualifyingSubtotalPiastres))
-    return `This code requires ${money(error.minimumSubtotalPiastres)} in qualifying items. Your qualifying subtotal is ${money(error.qualifyingSubtotalPiastres)}.`;
+    return `Add ${money(error.minimumSubtotalPiastres - error.qualifyingSubtotalPiastres)} in qualifying products to use this code. Your qualifying subtotal is ${money(error.qualifyingSubtotalPiastres)}.`;
   return error.message;
 }
 
@@ -13,30 +15,44 @@ export default function CheckoutDiscount({ id, draft, change, apply, remove, cod
   const rejection = result?.rejection;
   const commitError = code && quoteError?.response?.data?.error?.code?.startsWith('DISCOUNT_') ? commerceError(quoteError) : '';
   const error = rejection ? discountFeedback(rejection) : commitError;
-  const savings = (verifiedTotals || result?.candidate?.totals)?.discountPiastres;
+  const savings = verifiedTotals?.discountPiastres;
+  const announced = useRef(null);
+  const editor = useRef(null);
+  useEffect(() => {
+    if (announced.current && (!Number.isSafeInteger(savings) || code !== announced.current.code)) toast.dismiss('checkout-discount-applied');
+    if (!code) announced.current = null;
+    if (!code || result?.candidate?.code !== code || !Number.isSafeInteger(savings) || announced.current === result.candidate) return;
+    announced.current = result.candidate;
+    if (editor.current?.open) {
+      if (editor.current.contains(document.activeElement)) editor.current.querySelector('summary')?.focus({ preventScroll: true });
+      editor.current.open = false;
+    }
+    toast.success(`Discount applied. You saved ${money(savings)}.`, { id: 'checkout-discount-applied' });
+  }, [code, result?.candidate, savings]);
   function applyOnEnter(event) {
     if (event.key !== 'Enter') return;
     event.preventDefault();
     if (!disabled && available && draft.trim()) apply();
   }
-  return <details className="commerce-discount">
-    <summary>Have a discount code?<ChevronDown size={18} aria-hidden="true"/></summary>
-    <div className="commerce-field">
-      <label htmlFor={id}>Discount code</label>
+  return <div className="commerce-discount">
+    {code && <div className="checkout-discount-chip" role="status"><strong>{code}</strong>
+      <span>{Number.isSafeInteger(savings) ? `${money(savings)} saved` : 'Awaiting checkout confirmation'}</span>
+      <button type="button" className="commerce-link-button" disabled={disabled || result?.pending} onClick={remove}>Remove code</button>
+    </div>}
+    <details ref={editor} className="checkout-discount-editor">
+    <summary>{code ? 'Use a different code' : 'Have a discount code?'}<ChevronDown size={18} aria-hidden="true"/></summary>
+    <div className="commerce-field checkout-discount-input">
+      <label htmlFor={id} className="sr-only">Discount code</label>
       <input id={id} value={draft} maxLength={40} disabled={!available || disabled}
-        onChange={event => change(event.target.value)} onKeyDown={applyOnEnter} {...fieldErrorProps(id, error, `${id}-help`)}/>
-    </div>
-    <p id={`${id}-help`}>Custom Gift Boxes, engraving and the extras portion of Signature gifts do not count toward the minimum or receive the discount.</p>
-    <FieldError id={id}>{error}</FieldError>
-    {rejection?.code === 'DISCOUNT_ACCOUNT_REQUIRED' && <Link to="/login?returnTo=%2Fcheckout">Sign in to use this code</Link>}
-    {!available && <p>Discount checks are temporarily unavailable. You can continue with checkout.</p>}
-    {result?.pending && <p role="status">Checking discount code…</p>}
-    {code && Number.isSafeInteger(savings) && <p role="status">{verifiedTotals ? `${code} applied. You save ${money(savings)}.`
-      : `${code} qualifies for ${money(savings)} in savings. Confirming your checkout total.`}</p>}
-    <div className="button-group">
+        placeholder="Discount code" onChange={event => change(event.target.value)} onKeyDown={applyOnEnter} {...fieldErrorProps(id, error)}/>
       <button className="button button-secondary" type="button" disabled={!available || disabled || !draft.trim() || result?.pending}
-        onClick={apply}>Apply code</button>
-      {code && <button type="button" className="button button-secondary" disabled={disabled || result?.pending} onClick={remove}>Remove code</button>}
+        aria-label="Apply code" aria-busy={Boolean(result?.pending)} onClick={apply}>{result?.pending ? 'Checking…' : 'Apply'}</button>
     </div>
-  </details>;
+    <details className="checkout-discount-help"><summary>What qualifies?</summary><p>The minimum and discount exclude custom Gift Boxes, engraving and Signature gift extras.</p></details>
+    {!available && <p>Discount checks are temporarily unavailable. You can continue with checkout.</p>}
+    </details>
+    {rejection?.code === 'DISCOUNT_ACCOUNT_REQUIRED'
+      ? <div id={`${id}-error`} role="alert"><Link to="/login?returnTo=%2Fcheckout">Sign in to use this code</Link></div>
+      : <FieldError id={id}>{error}</FieldError>}
+  </div>;
 }

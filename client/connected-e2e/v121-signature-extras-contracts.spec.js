@@ -246,13 +246,13 @@ test('expanded extras use real discovery, cart revisions, pending checkout and o
     await page.getByLabel(/^Governorate/).selectOption('cairo');
     await page.getByLabel(/^City \/ Area/).fill('Synthetic city');
     await page.getByLabel(/^Street address/).fill('Synthetic checkout address');
-    const acknowledge = page.getByRole('checkbox', { name: /I understand these additional prices/ });
+    const acknowledge = page.getByRole('button', { name: 'Confirm pending charges' });
     await expect(acknowledge).toBeEnabled();
     const submit = page.getByRole('button', { name: 'Place Order', exact: true });
     await expect(submit).toBeDisabled();
-    await acknowledge.check();
+    await acknowledge.click();
     // Capture the summary and disclosure with form inputs redacted from evidence.
-    await page.getByText('Price to be confirmed', { exact: true }).scrollIntoViewIfNeeded();
+    await page.getByText('Extras awaiting price confirmation', { exact: true }).click();
     await screenshot(page, 'pending-checkout-summary', [390, 1440], page.locator('.commerce-checkout-layout > .commerce-summary'));
     await screenshot(page, 'pending-checkout-consent', [390, 1440], page.locator('.commerce-payment'));
     const placed = page.waitForResponse(r => r.url().endsWith('/commerce/orders') && r.request().method() === 'POST');
@@ -296,6 +296,140 @@ test('expanded extras use real discovery, cart revisions, pending checkout and o
     await controls.getByRole('button', { name: 'Record WhatsApp agreement' }).click();
     await operator.getByRole('button', { name: 'Confirm item change' }).click();
     await expect(controls.getByText(/Fixture Watch.*accepted/)).toBeVisible();
+  } finally { await admin.close(); }
+});
+
+test('pending InstaPay discount can recover an issued reference before confirming the new amount', async ({ page, browser, context }, info) => {
+  test.setTimeout(90000);
+  const admin = await browser.newContext();
+  try {
+    await data(await post(admin, '/auth/login', { email: 'admin@connected.example.test', password: 'isolated-fixture-password' }));
+    const category = (await data(await admin.request.get(api + '/public/products/restart-241000'))).product.category;
+    const product = async (name, pricePiastres, commercialCollection = 'other') => (await data(await post(admin, '/admin/products', {
+      name, slug: name, pricePiastres, commercialCollection, priceApproved: pricePiastres !== null,
+      categoryId: category._id, visibility: 'public', status: 'ready', mainImageKey: 'fixtures/payment.webp',
+      galleryKeys: ['fixtures/payment.webp'], inventory: { mode: 'tracked', quantity: 20, approved: true, available: true },
+    }))).product;
+    const host = await product('discount-recovery-signature', 200000, 'signature');
+    const known = await product('discount-recovery-priced', 66000);
+    const pendingA = await product('discount-recovery-pending-a', null);
+    const pendingB = await product('discount-recovery-pending-b', null);
+    const settingsUrl = api + '/admin/signature-add-ons';
+    const settings = await data(await admin.request.get(settingsUrl));
+    await data(await admin.request.patch(settingsUrl, { headers: await headers(admin), data: {
+      expectedRevision: settings.revision, maxPerBox: settings.maxPerBox, items: settings.items,
+      expanded: { scope: 'categories', categoryIds: [category._id], excludedCategoryIds: [], excludedProductIds: [], pendingPrice: true },
+    } }));
+    await data(await post(admin, '/admin/commerce/discounts', { code: 'PENDINGTEN', name: 'Fixture promotion',
+      active: true, kind: 'percentage', value: 1000, minimumSubtotalPiastres: 400000, authenticatedOnly: true }));
+    await data(await post(context, '/auth/login', { email: 'bob@connected.example.test', password: 'isolated-fixture-password' }));
+    const addOns = [{ kind: 'product', id: known._id, quantity: 1 }, ...[pendingA, pendingB].map(item => ({ kind: 'product', id: item._id, quantity: 1, priceState: 'pending' }))];
+    await data(await post(context, '/commerce/cart/items', { productId: host._id, quantity: 1, addOns }));
+    const paymentRequests = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && request.url().endsWith('/checkout/payments')) paymentRequests.push(request.postDataJSON());
+    });
+    async function capture(selector, name) {
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 940 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await page.locator(selector).screenshot({ path: info.outputPath(`${name}-${width}.png`), animations: 'disabled',
+          style: '.site-header, .announcement, .skip-navigation, [data-sonner-toaster] { visibility: hidden !important; }' });
+      }
+    }
+    await page.goto('/checkout');
+    await page.getByLabel(/^Governorate/).selectOption('cairo');
+    await page.getByRole('radio', { name: /InstaPay/ }).check();
+    const confirmCharges = page.getByRole('button', { name: 'Confirm & view transfer details' });
+    await expect(confirmCharges).toBeVisible();
+    for (const width of [320, 390, 440, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 940 });
+      await expect(confirmCharges).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+    await capture('.checkout-pending-charges', 'pending-charge-confirmation');
+    await capture('.commerce-summary', 'checkout-without-discount');
+    await confirmCharges.click();
+    const amount = page.getByRole('button', { name: 'Copy transfer amount' });
+    await expect(amount).toHaveText('EGP 2,660.00');
+    expect(paymentRequests).toHaveLength(1);
+    const firstKey = paymentRequests[0].checkoutKey;
+    const originalSingle = await data(await context.request.get(api + '/commerce/checkout/payments/' + firstKey));
+    async function applyCode() {
+      const input = page.getByRole('textbox', { name: 'Discount code', exact: true });
+      if (!await input.isVisible()) await page.locator('.checkout-discount-editor > summary').click();
+      await input.fill('PENDINGTEN');
+      const response = page.waitForResponse(result => result.url().endsWith('/checkout/discount-candidate'));
+      await page.getByRole('button', { name: 'Apply code', exact: true }).click();
+      return data(await response);
+    }
+    const rejected = await applyCode();
+    expect(rejected.rejection).toMatchObject({ code:'DISCOUNT_MINIMUM', minimumSubtotalPiastres:400000, qualifyingSubtotalPiastres:200000, baseVerified:true });
+    await expect(amount).toHaveText('EGP 2,660.00');
+    expect((await data(await context.request.get(api + '/commerce/checkout/payments/' + firstKey))).payment.reference).toBe(originalSingle.payment.reference);
+    await capture('.commerce-summary', 'checkout-rejected-discount');
+    await page.goto('/cart');
+    await expect(page.getByText('Some extras are awaiting price confirmation.')).toBeVisible();
+    await expect(page.locator('.cart-extras li').first()).toBeHidden();
+    await capture('.cart-v2-line', 'cart-extras-collapsed');
+    await page.getByText('View extras', { exact: true }).click();
+    await expect(page.locator('.cart-extras li').first()).toBeVisible();
+    await page.getByRole('button', { name: /^Increase quantity for/ }).click();
+    await expect(page.locator('.cart-v2-total')).toContainText('EGP 5,320.00');
+    await expect(page.locator('.cart-extras')).toContainText('1 per box · 2 total');
+    await capture('.cart-v2-line', 'cart-extras-expanded');
+    await page.getByRole('link', { name: 'Proceed to Checkout' }).click();
+    await page.getByLabel(/^Governorate/).selectOption('cairo');
+    const update = page.getByRole('button', { name: 'Update payment details' });
+    await update.click();
+    await page.getByRole('button', { name: "No, I haven't transferred" }).click();
+    await expect(confirmCharges).toBeEnabled();
+    const beforePreparation = await applyCode();
+    expect(beforePreparation.totals.totalPiastres).toBe(492000);
+    await expect(page.locator('.commerce-total')).toContainText('Confirmed totalEGP 4,920.00');
+    await expect(confirmCharges).toBeEnabled();
+    expect(paymentRequests).toHaveLength(1);
+    await page.getByRole('button', { name: 'Remove code' }).click();
+    await expect(page.locator('.commerce-total')).toContainText('Confirmed totalEGP 5,320.00');
+    const firstPayment = page.waitForResponse(response => response.url().endsWith('/checkout/payments') && response.request().method() === 'POST');
+    await confirmCharges.click();
+    const original = await data(await firstPayment);
+    const originalKey = (await firstPayment).request().postDataJSON().checkoutKey;
+    await expect(amount).toHaveText('EGP 5,320.00');
+    const quoteResponse = page.waitForResponse(response => response.url().endsWith('/checkout/quote') && response.request().postDataJSON().discountCode === 'PENDINGTEN');
+    const candidate = await applyCode();
+    const repriced = await quoteResponse;
+    const error = (await repriced.json()).error.code;
+    expect(candidate.totals).toMatchObject({ discountPiastres: 40000, totalPiastres: 492000 });
+    expect(candidate.summaryRows).toEqual([
+      { id:'products', label:'Products', amountPiastres:400000 }, { id:'extras', label:'Gift extras', amountPiastres:132000 },
+    ]);
+    expect(error).toBe('CHECKOUT_PAYMENT_CHANGED');
+    await info.attach('checkout-recovery-boundary', { contentType: 'application/json', body: JSON.stringify({ candidate: candidate.totals, quoteStatus: repriced.status(), error }) });
+    await expect(amount).toHaveCount(0);
+    await expect(update).toBeVisible();
+    await expect(confirmCharges).toHaveCount(0);
+    await expect(page.locator('.commerce-total')).toContainText('Proposed totalEGP 4,920.00');
+    await capture('.checkout-payment-update', 'payment-update-required');
+    await capture('.commerce-summary', 'checkout-proposed-discount');
+    await update.click();
+    await page.getByRole('button', { name: "No, I haven't transferred" }).click();
+    await expect(confirmCharges).toBeEnabled();
+    await expect(amount).toHaveCount(0);
+    const replacementResponse = page.waitForResponse(response => response.url().endsWith('/checkout/payments') && response.request().method() === 'POST');
+    await confirmCharges.click();
+    const replacement = await data(await replacementResponse);
+    const replacementInput = (await replacementResponse).request().postDataJSON();
+    expect(replacementInput.pendingExtrasAcknowledgedFingerprint).toBe(replacementInput.expectedFingerprint);
+    expect(replacementInput.checkoutKey).not.toBe(originalKey);
+    expect(replacement.payment.reference).not.toBe(original.payment.reference);
+    await expect(amount).toHaveText('EGP 4,920.00');
+    expect(paymentRequests.filter(request => request.checkoutKey === replacementInput.checkoutKey)).toHaveLength(1);
+    await capture('.checkout-transfer-amount', 'payment-updated-amount');
+    await capture('.commerce-summary', 'checkout-verified-discount');
+    expect(await data(await context.request.get(api + '/commerce/checkout/payments/' + originalKey))).toMatchObject({
+      cancelledNoTransfer: true, payment: { reference: original.payment.reference, amountPiastres: 532000 },
+    });
   } finally { await admin.close(); }
 });
 
@@ -361,12 +495,12 @@ test('pending InstaPay keeps an immutable initial transfer through agreement and
     await page.getByLabel(/^City \/ Area/).fill('Synthetic city');
     await page.getByLabel(/^Street address/).fill('Synthetic address');
     await page.getByRole('radio', { name: /InstaPay/ }).check();
-    const acknowledgement = page.getByRole('checkbox', { name: /I understand these additional prices/ });
+    const acknowledgement = page.getByRole('button', { name: 'Confirm & view transfer details' });
     await expect(acknowledgement).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Copy transfer amount' })).toHaveCount(0);
     expect(payments).toHaveLength(0);
     const prepared = page.waitForResponse(r => r.url().endsWith('/checkout/payments') && r.request().method() === 'POST');
-    await acknowledgement.check();
+    await acknowledgement.click();
     const reference = (await data(await prepared)).payment;
     expect(reference.amountPiastres).toBe(310000);
     const amount = page.locator('.checkout-transfer-amount');

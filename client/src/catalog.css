@@ -204,11 +204,11 @@
 
 
 .collection-tabs {
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;width:min(100%,540px);
-  padding:5px;margin-block:18px 22px;background:var(--tw-soft);border:1px solid var(--tw-border);border-radius:14px
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(8px,2vw,20px);margin-block:0 18px;
 }
-.collection-tabs a {display:grid;place-items:center;min-height:48px;padding:8px;text-align:center;font-weight:650;border-radius:9px}
-.collection-tabs a:hover:not([aria-current]) {background:var(--tw-surface)}
+.collection-tabs a {display:grid;place-items:center;min-height:clamp(50px,5vw,68px);padding:10px;text-align:center;font-weight:650;border:1px solid var(--tw-control-border);border-radius:12px;background:var(--tw-surface)}
+.collection-tabs a:hover:not([aria-current]) {background:var(--tw-blush)}
+.catalog-discovery:not(.catalog-discovery-paired) .catalog-search {width:100%;max-width:none}
 .shop-occasion-heading {font-size:1.4rem;margin:0 0 10px;color:var(--tw-ink)}
 .product-whatsapp-action {display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center}
 .product-whatsapp-action svg {flex:none}

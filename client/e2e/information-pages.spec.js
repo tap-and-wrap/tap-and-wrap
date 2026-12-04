@@ -19,12 +19,15 @@ for(const width of [320,390,768,1024,1440])test(`information pages remain center
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(page.locator('main')).not.toContainText(/Development Preview|Under Development|Coming Soon/i);
       const footer = page.getByRole('contentinfo');
-      const information = footer.getByRole('navigation', { name: 'Information', exact: true });
-      const destinations = [['Track an order', '/track-order'], ['Frequently asked questions', '/contact#questions'],
-        ['Personalized gifts', '/customize'], ['About Tap & Wrap', '/about'],
-        ...['privacy-policy', 'refund-policy', 'shipping-policy', 'terms-of-service', 'contact'].map(target => [fixedPages[target].title, '/' + target])];
-      await expect(information.getByRole('link')).toHaveText(destinations.map(([name]) => name));
-      for (const [name, href] of destinations) await expect(information.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
+      const destinations = {
+        'Customer care': [['Track an order', '/track-order'], ['Frequently asked questions', '/contact#questions'], ['Personalized gifts', '/customize'], ['Contact us', '/contact']],
+        Information: [['About Tap & Wrap', '/about'], ...['privacy-policy', 'refund-policy', 'shipping-policy', 'terms-of-service'].map(target => [fixedPages[target].title, '/' + target])],
+      };
+      for (const [section, links] of Object.entries(destinations)) {
+        const nav = footer.getByRole('navigation', { name: section, exact: true });
+        await expect(nav.getByRole('link')).toHaveText(links.map(([name]) => name));
+        for (const [name, href] of links) await expect(nav.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
+      }
     }
     await page.screenshot({ path: `test-results/batch6-policy-${width}.png`, fullPage: true });
   expect(errors).toEqual([]);

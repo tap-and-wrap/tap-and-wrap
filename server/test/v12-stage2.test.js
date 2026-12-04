@@ -213,7 +213,7 @@ test('InstaPay keeps original proof and reference when a selected date changes o
   const input = { checkoutKey: randomUUID(), paymentMethod: 'instapay', governorate: 'cairo', delivery };
   const quote = await prepareCheckout(owner, input);
   const payment = await prepareCheckoutPayment(owner, input.checkoutKey, quote.fingerprint, quote.paymentGroups);
-  assert.equal(payment.amountPiastres, 27500);
+  assert.equal(payment.amountPiastres, 18000);
   const signed = await signUpload(owner, { purpose: 'payment_proof', checkoutKey: input.checkoutKey, mimeType: 'image/png', sizeBytes: png.length });
   const saved = await Upload.findById(signed.upload.id).select('+temporaryKey');
   storage.put(saved.temporaryKey, png);

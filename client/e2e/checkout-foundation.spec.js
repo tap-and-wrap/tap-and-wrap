@@ -46,7 +46,7 @@ async function foundation(page, { role, loseFirst = false } = {}) {
 test('COD mobile checkout shows merchandise-only amount and Pending Confirmation delivery', async ({ page }) => {
   const fixture = await foundation(page); const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/checkout'); await fillCheckout(page);
-  await expect(page.getByText('Confirmed separately', { exact: true })).toBeVisible();
+  await expect(page.getByText('Confirmed later', { exact: true })).toBeVisible();
   await expect(page.getByText('Price awaiting approval', { exact: true })).toHaveCount(0);
   await expect(page.locator('.commerce-total')).toContainText('250.00');
   await expect(page.getByRole('heading', { name: /InstaPay instructions/ })).toHaveCount(0);

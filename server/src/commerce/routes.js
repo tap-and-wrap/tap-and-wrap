@@ -194,11 +194,9 @@ commerceRoutes.post('/cart/merge', requireAuth, async (req, res) => {
 });
 commerceRoutes.get('/checkout/config', async (req, res) => {
   const shipping = await ShippingConfig.findOne({ key: 'egypt-v1' }).lean().maxTimeMS(3000);
-  const approved = shipping?.approved === true && [shipping.cairoGizaPiastres, shipping.otherGovernoratesPiastres]
-    .every(amount => Number.isSafeInteger(amount) && amount >= 0 && amount <= 100000000);
   res.json({ ok: true, data: { enabled: env.checkoutEnabled === true, discountCandidateValidation: true, governorates: GOVERNORATES,
-    destinationRequired: Boolean(approved || shipping?.deliveryRules),
-    shippingStatus: approved ? 'included_in_checkout' : 'pending_confirmation',
+    destinationRequired: Boolean(shipping?.deliveryRules),
+    shippingStatus: 'pending_confirmation',
     shippingPiastres: null, instaPayNumber: approvedInstaPayDestination } });
 });
 commerceRoutes.get('/checkout/submissions/:checkoutKey', submissionStatusLimit, async (req, res) => {
