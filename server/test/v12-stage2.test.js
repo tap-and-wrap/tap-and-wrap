@@ -248,13 +248,14 @@ test('explicit expanded policy paginates discovery, preserves exclusions and mul
     const excluded = await product('excluded-fixture');
     const anotherBox = await product('nested-fixture', { commercialCollection: 'signature' });
     const stock = { mode: 'tracked', quantity: 6, approved: true, available: true };
-    const variants = await product('fixture-colours', { variants: [
+    const variants = await product('fixture-colours', { addOnEligible: true, variants: [
       { key: 'one', attributes: [{ name: 'Colour', value: 'Red' }], inventory: stock, pricePiastres: 3000 },
       { key: 'two', attributes: [{ name: 'Colour', value: 'Pink' }], inventory: stock, pricePiastres: 5000 },
     ] });
     for (let index = 0; index < 14; index += 1) await product('additional-fixture-' + index);
     const policy = { scope: 'categories', categoryIds: [String(category._id)], excludedProductIds: [String(excluded._id)], excludedCategoryIds: [] };
-    await saveAddOnSettings({ expectedRevision: 0, maxPerBox: 2, items: [], expanded: policy }, actor);
+    await saveAddOnSettings({ expectedRevision: 0, maxPerBox: 2,
+      items: [{ kind: 'product', id: String(variants._id), enabled: true, maxQuantity: 3 }], expanded: policy }, actor);
     const discover = options => discoverSignatureExtras(host.toObject(), { section: 'shop', q: '', quantity: 2, ...options });
     const first = await discover({});
     const second = await discover({ cursor: first.nextCursor });
@@ -262,7 +263,8 @@ test('explicit expanded policy paginates discovery, preserves exclusions and mul
     const ids = new Set([...first.items, ...second.items].map(item => item.id));
     assert.equal(ids.size, 16);
     assert.ok(!ids.has(String(host._id)) && !ids.has(String(anotherBox._id)) && !ids.has(String(excluded._id)));
-    assert.deepEqual((await discover({ q: 'colours' })).items.map(item => item.variantKey), ['one', 'two']);
+    assert.deepEqual((await discover({ q: 'colours' })).items.map(item => [item.variantKey, item.maxQuantity, item.sharedMaxQuantity]),
+      [['one', 3, 3], ['two', 3, 3]]);
     assert.equal((await discover({ section: 'chocolate', q: 'chocolate' })).items[0].id, component.componentId);
     const chosen = [
       { kind: 'product', id: String(variants._id), variantKey: 'one', quantity: 2 },
@@ -273,6 +275,7 @@ test('explicit expanded policy paginates discovery, preserves exclusions and mul
     assert.equal(cart.items[0].lineTotalPiastres, 59400);
     assert.deepEqual(cart.items[0].addOnItems.map(item => item.quantity), [2, 4, 2]);
     assert.ok(cart.items[0].addOnItems.every(item => !Object.hasOwn(item, 'policyRevision')));
+    await assert.rejects(add({ addOns: [chosen[0], { ...chosen[1], quantity: 2 }] }), { code: 'ADD_ON_LIMIT' });
     await assert.rejects(addCartItem(owner, { productId: String(variants._id), variantKey: 'one', quantity: 3 }), { code: 'ADD_ON_STOCK_EXCEEDED' });
     host.addOnMode = 'none';
     assert.equal((await discover({ q: 'colours' })).items.length, 0);

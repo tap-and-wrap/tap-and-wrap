@@ -15,10 +15,12 @@ export default function SignatureAddOnsSettings() {
   </section>;
 }
 
-const emptyScope = { scope: 'all_other', categoryIds: [], excludedCategoryIds: [], excludedProductIds: [] };
-const toDraft = settings => ({ ...settings, expanded: settings.expanded && Object.fromEntries(
-  Object.entries(settings.expanded).map(([key, value]) => [key, Array.isArray(value) ? value.join(' ') : value])) });
-const idList = value => (value || '').trim().split(/[\s,]+/).filter(Boolean);
+const idFields = [['categoryIds', 'Approved category IDs'], ['excludedCategoryIds', 'Excluded category IDs'], ['excludedProductIds', 'Excluded product IDs']];
+const idList = value => [...new Set((Array.isArray(value) ? value.join(' ') : value ?? '').trim().split(/[\s,]+/).filter(Boolean))];
+const toDraft = settings => ({ ...settings, expanded: {
+  scope: settings.expanded?.scope ?? '', pendingPrice: settings.expanded?.pendingPrice === true,
+  ...Object.fromEntries(idFields.map(([field]) => [field, idList(settings.expanded?.[field]).join(' ')])),
+} });
 
 function Settings({ initial, reload }) {
   const [draft, setDraft] = useState(() => toDraft(initial));
@@ -28,7 +30,7 @@ function Settings({ initial, reload }) {
     mutationFn: async () => (await safePatch('/admin/signature-add-ons', {
       expectedRevision: draft.revision, maxPerBox: Number(draft.maxPerBox),
       items: draft.items.map(row => ({ ...row, maxQuantity: Number(row.maxQuantity) })),
-      expanded: draft.expanded ? {
+      expanded: draft.expanded.scope ? {
         scope: draft.expanded.scope, pendingPrice: draft.expanded.pendingPrice === true, categoryIds: idList(draft.expanded.categoryIds),
         excludedCategoryIds: idList(draft.expanded.excludedCategoryIds), excludedProductIds: idList(draft.expanded.excludedProductIds),
       } : null,
@@ -76,15 +78,14 @@ function Settings({ initial, reload }) {
       </details>
       <details><summary>Expanded catalogue policy</summary>
         <p>Applies to inheriting Signature Boxes when expanded selection is enabled for the storefront. Existing disabled extras and custom host choices still apply.</p>
-        <label>Catalogue scope<select value={draft.expanded?.scope || ''} onChange={event => setExpanded(event.target.value
-          ? { ...(draft.expanded || emptyScope), scope: event.target.value } : null)}>
+        <label>Catalogue scope<select value={draft.expanded.scope} onChange={event => setExpanded({ ...draft.expanded, scope: event.target.value })}>
           <option value="">Legacy selection</option><option value="all_other">All suitable Other Gifts</option><option value="categories">Approved categories only</option>
         </select></label>
-        {draft.expanded && [['categoryIds', 'Approved category IDs'], ['excludedCategoryIds', 'Excluded category IDs'], ['excludedProductIds', 'Excluded product IDs']].map(([field, label]) => <label key={field}>{label}
+        {draft.expanded.scope && idFields.map(([field, label]) => <label key={field}>{label}
           <textarea name={`expanded.${field}`} rows="2" value={draft.expanded[field] || ''}
             onChange={event => setExpanded({ ...draft.expanded, [field]: event.target.value })}/>
         </label>)}
-        {draft.expanded && <label><input type="checkbox" checked={draft.expanded.pendingPrice === true}
+        {draft.expanded.scope && <label><input type="checkbox" checked={draft.expanded.pendingPrice === true}
           onChange={event => setExpanded({ ...draft.expanded, pendingPrice: event.target.checked })}/>
           Allow eligible items requiring price confirmation when pending intake is authorized</label>}
       </details>
