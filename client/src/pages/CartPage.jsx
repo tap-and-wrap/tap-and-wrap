@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import EditSignatureExtras from '../commerce/EditSignatureExtras.jsx';
-import { PurchasedExtras } from '../commerce/SignatureExtras.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import SavedProductPhotos from '../product-photos/SavedProductPhotos.jsx';
 import { isEngravingKind } from '../../../shared/engraving/definitions.mjs';
@@ -15,6 +14,21 @@ import GiftBoxCartSummary from '../commerce/GiftBoxCartSummary.jsx';
 import GiftBoxPreview from '../commerce/GiftBoxPreview.jsx';
 import CartLine from '../commerce/CartLine.jsx';
 import CartPreparationLine from '../commerce/CartPreparationLine.jsx';
+
+function CartExtras({ items }) {
+  if (!items?.length) return null;
+  const quantity = items.reduce((sum, extra) => sum + extra.quantity, 0);
+  return <div className="cart-extras">
+    <details className="purchased-extras"><summary>{quantity} {quantity === 1 ? 'extra' : 'extras'} <span className="cart-extras-view">View extras</span><span className="cart-extras-hide">Hide extras</span></summary>
+      <ul>{items.map(extra => <li key={JSON.stringify([extra.kind, extra.id, extra.variantKey])}>
+        <span>{extra.name}{extra.variantLabel && ` · ${extra.variantLabel}`}</span>
+        <span>{extra.quantity === extra.quantityPerBox ? `× ${extra.quantity}` : `${extra.quantityPerBox} per box · ${extra.quantity} total`}
+          {' · '}{extra.priceState === 'pending' ? 'Price to be confirmed' : `${money(extra.unitPricePiastres)} each`}</span>
+      </li>)}</ul>
+    </details>
+    {items.some(extra => extra.priceState === 'pending') && <small>Some extras are awaiting price confirmation.</small>}
+  </div>;
+}
 
 export default function CartPage() {
   const { cart,checkoutEnabled,mixedCheckout,loading,error,pending,preparing,backgroundJobs,backgroundStorageMessage,retryCustomization,checkCustomization,cancelCustomization,setQuantity,remove,refresh }=useCart();
@@ -33,7 +47,7 @@ export default function CartPage() {
         const photos = item.photoPurchase || item.photoSelection;
         const hasDetails = gift || Boolean(item.variantKey || item.customization || photos && photos.mode !== 'as_is' || item.personalization && Object.keys(item.personalization).length || item.attachments?.expiresAt);
         const photo=item.mainImageUrl?<img src={item.mainImageUrl} alt={name} loading="lazy"/>:<span>Product image unavailable</span>;
-        return <CartLine key={key} hasDetails={hasDetails} summary={<PurchasedExtras items={item.addOnItems}/>} edit={<>{photos && url && !item.productEngraving ? <Link to={`${url}?photoEdit=${item.id}`}>Edit photo choices</Link> : null}{(item.addOnHost || item.addOns?.length > 0) && item.addOnEditToken && <button type="button" className="commerce-link-button" onClick={() => setEditing({ item, owner: session.ownerKey })}>Edit extras</button>}</>} item={item} name={name} title={!gift&&url?<Link to={url}>{name}</Link>:null} image={gift?<GiftBoxPreview giftBox={item.giftBox} lineId={item.id}/>:url?<Link to={url} aria-label={`View ${name}`}>{photo}</Link>:photo} pending={pending} setQuantity={setQuantity} remove={remove} recovery={item.attachments?.replacementRequired&&url?<Link to={url}>Review product and replace files</Link>:null} design={gift || Boolean(item.productEngraving || item.customization || item.personalization && Object.keys(item.personalization).length)}>
+        return <CartLine key={key} hasDetails={hasDetails} summary={<CartExtras items={item.addOnItems}/>} edit={<>{photos && url && !item.productEngraving ? <Link to={`${url}?photoEdit=${item.id}`}>Edit photo choices</Link> : null}{(item.addOnHost || item.addOns?.length > 0) && item.addOnEditToken && <button type="button" className="commerce-link-button" onClick={() => setEditing({ item, owner: session.ownerKey })}>Edit extras</button>}</>} item={item} name={name} title={!gift&&url?<Link to={url}>{name}</Link>:null} image={gift?<GiftBoxPreview giftBox={item.giftBox} lineId={item.id}/>:url?<Link to={url} aria-label={`View ${name}`}>{photo}</Link>:photo} pending={pending} setQuantity={setQuantity} remove={remove} recovery={item.attachments?.replacementRequired&&url?<Link to={url}>Review product and replace files</Link>:null} design={gift || Boolean(item.productEngraving || item.customization || item.personalization && Object.keys(item.personalization).length)}>
           {open => <>{gift?<GiftBoxCartSummary giftBox={item.giftBox} lineId={item.id} open={open}/>:<>
             <dl>{item.variantKey&&<div><dt>Option</dt><dd>{item.variantLabel||item.variantKey}</dd></div>}</dl>
             <PersonalizationSummary values={item.personalization} definitions={item.personalizationDefinitions}/>

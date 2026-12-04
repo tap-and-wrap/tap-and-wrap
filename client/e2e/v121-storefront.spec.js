@@ -40,6 +40,17 @@ test('storefront visual evidence against disposable responses', async ({page, br
       }
       await prepareScreenshot(page);
       await page.screenshot({path:info.outputPath(`${basename(route).replace('#','-') || 'home'}-${width}.png`),fullPage:true,animations:'disabled'});
+      if (route === '/') {
+        const footer = page.getByRole('contentinfo');
+        await expect(footer.getByRole('navigation',{name:'Customer care'}).getByRole('link')).toHaveCount(4);
+        await expect(footer.getByRole('navigation',{name:'Information'}).getByRole('link')).toHaveCount(5);
+        await expect(footer).toHaveCSS('grid-template-columns', width === 1440 ? /^\S+ \S+ \S+ \S+$/ : /^\S+ \S+$/);
+        await footer.screenshot({path:info.outputPath(`footer-${width}.png`),animations:'disabled'});
+        if (width === 1440) {
+          await page.locator('.studio-reviews').screenshot({path:info.outputPath('home-rating-and-reviews.png'),animations:'disabled'});
+          await page.locator('#occasions').screenshot({path:info.outputPath('home-occasion-strip.png'),animations:'disabled'});
+        }
+      }
     }
     const context=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce',baseURL:'http://127.0.0.1:5191'});
     const account=await context.newPage();
@@ -75,15 +86,17 @@ test('home preserves all nine occasion destinations, all reviews, and the full F
   expect((await cta.boundingBox()).y).toBeGreaterThan((await signature.locator('.signature-grid').boundingBox()).y);
   for (const width of [768,1024,1440]) {
     await page.setViewportSize({width,height:850});
-    const rows = await page.locator('.occasion-grid > div').evaluateAll(tiles => {
-      const counts = new Map();
-      for (const tile of tiles) {
-        const y = Math.round(tile.getBoundingClientRect().top);
-        counts.set(y, (counts.get(y) || 0) + 1);
-      }
-      return [...counts.values()];
-    });
-    expect(rows).toEqual([3,3,3]);
+    const strip = page.getByRole('region', { name: 'Occasion cards' });
+    await expect(strip.getByRole('link')).toHaveCount(9);
+    await expect(page.locator('.occasion-carousel')).toHaveCount(0);
+    expect(await strip.evaluate(row => row.clientWidth / row.children[0].offsetWidth)).toBeGreaterThan(width === 1440 ? 6 : 4);
+    await strip.scrollIntoViewIfNeeded();
+    await strip.focus();
+    await strip.press('End');
+    await expect(page.getByRole('button', { name: 'Next occasion' })).toBeDisabled();
+    await expect.poll(() => strip.evaluate(row => row.lastElementChild.getBoundingClientRect().right <= row.getBoundingClientRect().right + 2)).toBe(true);
+    await strip.press('Home');
+    await expect(page.getByRole('button', { name: 'Previous occasion' })).toBeDisabled();
   }
   await page.setViewportSize({width:390,height:850});
   const carousel = page.getByRole('region',{name:'Shop by occasion'});
@@ -104,17 +117,18 @@ test('home preserves all nine occasion destinations, all reviews, and the full F
   await expect(page.getByText('Business rating 4.9 out of 5',{exact:true})).toHaveCount(1);
   await expect(page.getByText('10,000+ happy customers',{exact:true})).toBeVisible();
   const counter = page.locator('.review-controls output');
-  await expect(counter).toHaveText('1 / 64');
+  await expect(counter).toHaveCSS('clip-path','inset(50%)');
+  await expect(counter).toHaveText('Review 1 of 64');
   await page.getByRole('button',{name:'Next review'}).click();
-  await expect(counter).toHaveText('2 / 64');
+  await expect(counter).toHaveText('Review 2 of 64');
   await page.getByRole('button',{name:'Previous review'}).click();
-  await expect(counter).toHaveText('1 / 64');
+  await expect(counter).toHaveText('Review 1 of 64');
   await row.focus();
   await page.keyboard.press('End');
-  await expect(counter).toHaveText('64 / 64');
+  await expect(counter).toHaveText(/64 of 64/);
   await expect(row.locator('figure').last()).toBeInViewport();
   await page.keyboard.press('Home');
-  await expect(counter).toHaveText('1 / 64');
+  await expect(counter).toHaveText('Review 1 of 64');
   await row.scrollIntoViewIfNeeded();
   const {x,y,width,height}=await row.boundingBox();
   const point={x:Math.round(x+width*.8),y:Math.round(y+Math.min(85,height/2))};
@@ -123,7 +137,11 @@ test('home preserves all nine occasion destinations, all reviews, and the full F
     await metrics.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x-distance,y:point.y}]});
   }
   await metrics.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-  await expect(counter).not.toHaveText('1 / 64');
+  await expect(counter).not.toHaveText('Review 1 of 64');
+  await page.setViewportSize({width:1440,height:850});
+  await row.press('End');
+  await expect(page.getByRole('button',{name:'Next review'})).toBeDisabled();
+  await expect(counter).toHaveText(/Reviews \d+–64 of 64/);
   const { metrics: timings } = await metrics.send('Performance.getMetrics');
   await info.attach('home-render-measurement',{contentType:'application/json',body:JSON.stringify({
     viewport:390, reviews:rendered.length,
@@ -191,6 +209,16 @@ test('resolved shop controls toggle collection and occasion while retaining hist
   const collections=page.getByRole('navigation',{name:'Gift collections'});
   const signature=collections.getByRole('link',{name:'Signature Boxes'});
   await expect(signature).toHaveAttribute('aria-current','page');
+  for (const width of [320, 390, 440, 768, 1024, 1440]) {
+    await page.setViewportSize({width,height:850});
+    const heading = await page.getByRole('heading',{level:1}).boundingBox();
+    const choices = await collections.boundingBox();
+    const search = await page.getByRole('search').boundingBox();
+    expect(choices.y).toBeGreaterThan(heading.y);
+    expect(search.y).toBeGreaterThan(choices.y);
+    expect(Math.abs(search.width - choices.width)).toBeLessThan(2);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
   await signature.click();
   await expect(page).toHaveURL('/shop?collection=all');
   await expect(collections.locator('[aria-current]')).toHaveCount(0);
@@ -247,6 +275,6 @@ test('product pages keep canonical actions, accurate contents and configured del
   await accordion.getByText("What's inside",{exact:true}).click();
   await expect(accordion.getByText(/contents haven't been listed yet/)).toBeVisible();
   await accordion.getByText('Delivery',{exact:true}).click();
-  await expect(accordion.getByText(/delivery fee is calculated at checkout/)).toBeVisible();
+  await expect(accordion.getByText(/confirm the delivery fee with you on WhatsApp/)).toBeVisible();
   await expect(accordion.getByText('Same-day delivery for eligible orders')).toHaveCount(0);
 });

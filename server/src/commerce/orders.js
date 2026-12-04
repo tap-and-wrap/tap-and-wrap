@@ -53,9 +53,9 @@ export async function validateCheckoutDiscount(owner, input, userId) {
   requireCheckout();
   const { base, ...candidate } = input;
   try {
-    const { totals, fingerprint } = await checkoutQuote(owner, candidate, { userId });
+    const { totals, fingerprint, cart } = await checkoutQuote(owner, candidate, { userId });
     const { applied, ...amounts } = totals;
-    return { checkoutKey: candidate.checkoutKey, code: applied[0].code, fingerprint, totals: amounts };
+    return { checkoutKey: candidate.checkoutKey, code: applied[0].code, fingerprint, totals: amounts, summaryRows: orderSummaryRows(cart.items) };
   } catch (error) {
     if (!error.code?.startsWith('DISCOUNT_')) throw error;
     let baseVerified = false;
@@ -94,11 +94,9 @@ async function checkoutQuoteCore(owner, input, { session, userId } = {}, capabil
   if (input.governorate !== undefined && !GOVERNORATES.some(area => area.id === input.governorate)) throw commerceError(400, 'INVALID_GOVERNORATE', 'Choose a supported governorate.');
   const hasMerchandise = cart.items.some(line => !isEngravingKind(line.kind));
   const configuration = hasMerchandise ? await ShippingConfig.findOne({ key: 'egypt-v1' }).session(session || null).lean().maxTimeMS(3000) : null;
-  // Owner approval is an explicit prerequisite. Legacy unapproved shops keep
-  // the original post-order shipping terms until the owner enables rates.
-  if (hasMerchandise && (configuration?.approved === true || configuration?.deliveryRules) && !input.governorate)
+  if (hasMerchandise && configuration?.deliveryRules && !input.governorate)
     throw commerceError(400, 'GOVERNORATE_REQUIRED', 'Choose a governorate to check delivery before payment.');
-  const shipping = hasMerchandise && input.governorate ? shippingForGovernorate(input.governorate, configuration)
+  const shipping = hasMerchandise && input.governorate ? shippingForGovernorate(input.governorate)
     : { status: 'pending_confirmation', shippingPiastres: null };
   const delivery = resolveDelivery(input.delivery, hasMerchandise ? input.governorate : undefined, configuration, cart.items);
   const rate = shipping.shippingPiastres;

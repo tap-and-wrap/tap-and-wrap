@@ -268,6 +268,26 @@
 
 .checkout-payment-update{display:grid;gap:12px;padding:14px;border:1px solid var(--tw-border,#eadad5);border-radius:12px;background:var(--tw-surface,#fff)}
 .checkout-payment-update p{margin:0}.checkout-payment-update a{display:inline-flex;align-items:center;min-height:44px;text-underline-offset:3px}
+.checkout-pending-charges{padding:14px 16px;border-radius:12px;background:var(--tw-blush)}
+.checkout-pending-charges p{margin:0 0 8px;line-height:1.5}
+.checkout-pending-charges p:last-child{margin:0}
+.checkout-pay-now{display:flex;flex-wrap:wrap;gap:2px 12px;justify-content:space-between}
+.checkout-discount-editor>summary,.checkout-discount-help>summary,.checkout-pending-items>summary,.cart-extras summary{cursor:pointer;color:var(--tw-rose-dark)}
+.checkout-discount-editor>summary{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:8px 12px;list-style:none}
+.checkout-discount-editor>summary::-webkit-details-marker{display:none}
+.checkout-discount-editor[open]>summary svg{transform:rotate(180deg)}
+.checkout-discount-input{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;gap:8px;padding:0 12px}
+.checkout-discount-input input{min-width:0;width:100%;box-sizing:border-box}
+.checkout-discount-input .button{margin:0;min-width:0;padding-inline:12px}
+.checkout-discount-help,.commerce-discount>[role=alert],.commerce-discount>.form-error{margin:8px 12px;font-size:.85rem}
+.checkout-discount-help p{margin-block:4px}
+.checkout-discount-chip{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 12px;background:var(--tw-blush);font-size:.875rem;overflow-wrap:anywhere}
+.checkout-discount-chip button{margin-inline-start:auto;min-height:32px}
+.checkout-pending-items>summary,.cart-extras summary{padding-block:8px}
+.cart-extras summary span{margin-inline-start:6px;text-decoration:underline;text-underline-offset:3px}
+.cart-extras .purchased-extras{margin-block:0 4px}
+.cart-extras details[open] .cart-extras-view,.cart-extras details:not([open]) .cart-extras-hide{display:none}
+.cart-extras small{color:var(--tw-secondary)}
 
 /* Order summaries share the quiet receipt presentation; private files stay opt-in. */
 .order-detail-header{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:24px 0;border-bottom:1px solid var(--tw-border);margin-bottom:24px}

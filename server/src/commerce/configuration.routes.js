@@ -154,8 +154,8 @@ publicConfigurationRoutes.post('/customization/quote', csrfProtection, wrap(asyn
 
 publicConfigurationRoutes.get('/shipping', wrap(async (req, res) => {
   const configuration = await ShippingConfig.findOne({ key: 'egypt-v1' }).lean().maxTimeMS(3000);
-  const cairo = shippingForGovernorate('cairo', configuration);
-  const other = shippingForGovernorate('alexandria', configuration);
+  const cairo = shippingForGovernorate('cairo');
+  const other = shippingForGovernorate('alexandria');
   const rules = configuration?.deliveryRules;
   respond(res, {
     governorates: GOVERNORATES,
@@ -361,25 +361,30 @@ addPromotionRoutes('/discounts', DiscountCode, DISCOUNT_FIELDS, 'discounts', 'di
 
 adminConfigurationRoutes.get('/shipping', wrap(async (req, res) => {
   const configuration = await ShippingConfig.findOne({ key: 'egypt-v1' }).lean().maxTimeMS(3000);
-  respond(res, { governorates: GOVERNORATES, configuration: configuration ? { ...adminRecord(configuration), revision: (configuration.__v ?? 0) + 1 } : { key: 'egypt-v1', cairoGizaPiastres: null, otherGovernoratesPiastres: null, approved: false, revision: 0 } });
+  respond(res, { governorates: GOVERNORATES, configuration: deliverySettings(configuration) });
 }));
+function deliverySettings(configuration) {
+  return { ...(configuration ? adminRecord(configuration) : { key: 'egypt-v1' }),
+    cairoGizaPiastres: null, otherGovernoratesPiastres: null, approved: false,
+    revision: configuration ? (configuration.__v ?? 0) + 1 : 0 };
+}
 adminConfigurationRoutes.patch('/shipping', wrap(async (req, res) => {
   const { expectedRevision, values } = revisionBody(req.body,
     ['cairoGizaPiastres', 'otherGovernoratesPiastres', 'approved', 'confirmActivate', 'deliveryRules']);
-  const { cairoGizaPiastres, otherGovernoratesPiastres, approved } = values;
+  const { cairoGizaPiastres, otherGovernoratesPiastres, approved, confirmActivate } = values;
   const rules = deliveryRules.nullable().optional().parse(values.deliveryRules);
-  const suppliedRates = cairoGizaPiastres !== undefined || otherGovernoratesPiastres !== undefined;
-  if ((approved || suppliedRates) && ![cairoGizaPiastres, otherGovernoratesPiastres].every(amount => Number.isSafeInteger(amount) && amount >= 0 && amount <= 100000000)
-    || typeof approved !== 'boolean') throw configurationError('Enter two exact delivery fees and choose whether to activate them.', 'SHIPPING_RATE_INVALID', 400);
+  if (cairoGizaPiastres !== undefined || otherGovernoratesPiastres !== undefined ||
+    approved !== undefined && approved !== false || confirmActivate !== undefined && confirmActivate !== false)
+    throw configurationError('Fixed delivery rates have been retired. Confirm delivery costs on each order.', 'SHIPPING_RATES_RETIRED', 400);
   const saved = await auditedMutation(req, 'shipping.updated', 'egypt-v1', async session => {
     let document = await ShippingConfig.findOne({ key: 'egypt-v1' }).session(session).maxTimeMS(3000);
     if (document && expectedRevision > 0) await prepareAdminRevision(document, expectedRevision - 1, { session });
     else if (document || expectedRevision !== 0) throw configurationError('Delivery settings changed. Reload before saving.', 'EDIT_CONFLICT', 409);
     else document = new ShippingConfig({ key: 'egypt-v1' });
-    document.set({ ...(suppliedRates ? { cairoGizaPiastres, otherGovernoratesPiastres } : {}), approved, ...(rules !== undefined ? { deliveryRules: rules || undefined } : {}), updatedBy: req.user._id });
+    document.set({ ...(rules !== undefined ? { deliveryRules: rules || undefined } : {}), updatedBy: req.user._id });
     return document.save({ session });
   });
-  respond(res, { configuration: { ...adminRecord(saved), revision: (saved.__v ?? 0) + 1 } });
+  respond(res, { configuration: deliverySettings(saved) });
 }));
 
 adminConfigurationRoutes.patch('/products/:id/configuration', wrap(async (req, res) => {

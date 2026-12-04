@@ -8,7 +8,7 @@ const transfer = (page, value) => expect(page.locator('.checkout-transfer-amount
 const place = page => page.getByRole('button', { name: 'Place Order', exact: true });
 const apply = async (page, code) => {
   const input = page.getByRole('textbox', { name: 'Discount code', exact: true });
-  if (!await input.isVisible()) await page.getByText('Have a discount code?', { exact: true }).click();
+  if (!await input.isVisible()) await page.locator('.checkout-discount-editor > summary').click();
   await input.fill(code);
   const response = page.waitForResponse(r => r.url().endsWith('/checkout/discount-candidate') && r.request().postDataJSON().discountCode === code);
   await page.getByRole('button', { name: 'Apply code', exact: true }).click();
@@ -113,7 +113,7 @@ test('mixed minimum failures preserve verified checkout and a qualifying discoun
 
     const eligible = await json(await apply(page,'stage10'));
     expect(eligible).toMatchObject({code:coupon,totals:{subtotalPiastres:400000,discountPiastres:40000,totalPiastres:360000}});
-    await expect(page.locator('.commerce-discount')).toContainText('EGP 400.00');
+    await expect(page.locator('.commerce-summary dl')).toContainText('EGP 400.00');
     await expect(page.getByRole('button',{name:'Update payment details'})).toBeVisible();
     await expect(page.getByRole('button',{name:'Copy transfer amount'})).toHaveCount(0);
     await expect(place(page)).toBeDisabled();
@@ -202,6 +202,7 @@ test('discount before first payment, late candidate, failed refresh and an exist
       await route.fulfill({response}).catch(() => {});
     });
     const draft = page.getByRole('textbox',{name:'Discount code'});
+    if (!await draft.isVisible()) await page.locator('.checkout-discount-editor > summary').click();
     await draft.fill('RACETWO');
     await page.getByRole('button',{name:'Apply code',exact:true}).click();
     await candidateReceived;

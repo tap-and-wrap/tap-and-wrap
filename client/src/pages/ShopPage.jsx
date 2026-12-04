@@ -117,6 +117,12 @@ export default function ShopPage({ categorySlug, heading, categoryContext, categ
         {categoryBreadcrumbs}
         <h1>{heading || collections[collection] || 'Shop all gifts'}</h1>
       </header>
+      <nav className="collection-tabs" aria-label="Gift collections">
+        {Object.entries(collections).map(([key,label]) => {
+          const next = new URLSearchParams(searchParams); next.set('collection', collection === key ? 'all' : key); next.delete('page');
+          return <Link key={key} to={location.pathname + '?' + next} aria-current={collection === key ? 'page' : undefined}>{label}</Link>;
+        })}
+      </nav>
       <div className={lockedCategory && !lockedSubcategory ? 'catalog-discovery catalog-discovery-paired' : 'catalog-discovery'}>
       <div className="catalog-discovery-search">
         {lockedCategory && !lockedSubcategory && <p className="catalog-control-heading" aria-hidden="true">Search products</p>}
@@ -145,12 +151,6 @@ export default function ShopPage({ categorySlug, heading, categoryContext, categ
         {children.isSuccess && !children.data.categories.length && <p role="status">No subcategories in this category.</p>}
       </nav>}
       </div>
-      <nav className="collection-tabs" aria-label="Gift collections">
-        {Object.entries(collections).map(([key,label]) => {
-          const next = new URLSearchParams(searchParams); next.set('collection', collection === key ? 'all' : key); next.delete('page');
-          return <Link key={key} to={location.pathname + '?' + next} aria-current={collection === key ? 'page' : undefined}>{label}</Link>;
-        })}
-      </nav>
       <h2 className="shop-occasion-heading">Shop by occasion</h2>
       {occasions.isPending && <div className="studio-chips occasion-chips occasion-chips-pending" aria-hidden="true">
         {initialOccasions.filter(item => item.active).map(item => <span key={item.slug}>{item.name}</span>)}

@@ -45,7 +45,6 @@ export default function CheckoutPage() {
   const [checkoutPayment,setCheckoutPayment] = useState(null);
   const methodChosen = useRef(false);
   const engravingOnly = cart.items.length > 0 && cart.items.every(item => isEngravingKind(item.kind));
-  const hasEngraving = cart.items.some(item => isEngravingKind(item.kind));
   const [discountCode, setDiscountCode] = useState('');
   const [discount, setDiscount] = useState(null);
   const [discountResult, setDiscountResult] = useState(null);
@@ -130,8 +129,12 @@ export default function CheckoutPage() {
   const delivery = !engravingOnly && (deliveryDraft !== undefined ? deliveryDraft
     : recoveredDelivery && { method: recoveredDelivery.method, date: recoveredDelivery.date }) || null;
   const quoteInput = { checkoutKey, paymentMethod, ...(delivery ? { delivery } : {}), ...(customer.governorate ? { governorate: customer.governorate } : {}) };
-  const quoteContext = hashKey([ownerScope, paymentMethod, customer.governorate, delivery, cart.items, cart.subtotalPiastres, cart.quantity, config.data?.shippingStatus]);
+  const quoteContextFor = owner => hashKey([owner, paymentMethod, customer.governorate, delivery, cart.items, cart.subtotalPiastres, cart.quantity, config.data?.shippingStatus]);
+  const quoteContext = quoteContextFor(ownerScope);
   const quoteScope = hashKey([quoteContext, appliedCode]);
+  useEffect(() => {
+    setPendingExtrasConsent(previous => previous?.scope === quoteScope ? previous : null);
+  }, [quoteScope]);
   const currentContext = useRef(quoteContext);
   currentContext.current = quoteContext;
   const result = discountResult?.context === quoteContext ? discountResult : null;
@@ -278,8 +281,10 @@ export default function CheckoutPage() {
       const replacementKey = checkoutSession(checkoutOwner).key;
       persistCheckoutSession(checkoutOwner);
       submissionKey.current = null; requestSnapshot.current = null;
-      if (appliedCode) setDiscount({ ownerScope: hashKey([session.ownerKey, checkoutOwner, replacementKey]), code: appliedCode });
-      setDiscountResult(null);
+      const replacementOwner = hashKey([session.ownerKey, checkoutOwner, replacementKey]);
+      if (appliedCode) setDiscount({ ownerScope: replacementOwner, code: appliedCode });
+      setDiscountResult(result?.candidate?.code === appliedCode ? { context: quoteContextFor(replacementOwner), candidate: result.candidate } : null);
+      setPendingExtrasConsent(null);
       setDeliveryDraft(delivery);
       setCheckoutPayment(null); setKeyRevision(value => value + 1);
       methodChosen.current = true;
@@ -287,8 +292,12 @@ export default function CheckoutPage() {
   }
   const visibleQuote = verifiedQuote || (lastQuote.current?.context === quoteContext ? lastQuote.current.quote : null);
   const quoteError = quote.error?.response?.data?.error;
+  const needsPaymentRecovery = paymentMethod === 'instapay' && ['CHECKOUT_PAYMENT_CHANGED', 'CHECKOUT_PAYMENT_REVIEW_REQUIRED'].includes(quoteError?.code);
   const choices = quoteError?.deliveryChoices || visibleQuote?.delivery?.choices || [];
   const totals = visibleQuote?.totals || visibleQuote?.quote || visibleQuote;
+  const proposedTotals = !verifiedQuote && result?.candidate?.code === appliedCode ? result.candidate.totals : null;
+  const summaryTotals = proposedTotals || totals;
+  const summaryRows = (proposedTotals ? result.candidate.summaryRows : null) || visibleQuote?.summaryRows;
   useEffect(() => {
     if (!verifiedQuote?.tracking || lastTrackedQuote.current === verifiedQuote) return;
     lastTrackedQuote.current = verifiedQuote;
@@ -315,7 +324,7 @@ export default function CheckoutPage() {
     submissionKey.current ||= checkoutSession(checkoutOwner).key;
     setUploadStatus('Submitting your order securely…');
     requestSnapshot.current = { checkoutKey: submissionKey.current, customer: { ...customer }, paymentMethod, ...(delivery ? { delivery } : {}), ...(appliedCode ? { discountCode: appliedCode } : {}),
-      ...(pendingExtras.length && pendingConfirmed ? { pendingExtrasAcknowledgedFingerprint: pendingExtrasConsent } : {}) };
+      ...(pendingExtras.length && pendingConfirmed ? { pendingExtrasAcknowledgedFingerprint: pendingExtrasConsent.fingerprint } : {}) };
     markCheckoutPending(checkoutOwner);
     return commercePost('/orders', requestSnapshot.current);
   }, onSuccess: confirmed, onError: (error) => {
@@ -327,7 +336,9 @@ export default function CheckoutPage() {
   }, onSettled: () => { placing.current = false; setUploadStatus(''); } });
   function change(event) { setCustomer((previous) => ({ ...previous, [event.target.name]: event.target.value })); }
   const pendingExtras = cart.items.flatMap(item => (item.addOnItems || []).filter(extra => extra.priceState === 'pending'));
-  const pendingConfirmed = !pendingExtras.length || Boolean(verifiedQuote?.fingerprint && pendingExtrasConsent === verifiedQuote.fingerprint);
+  const pendingConfirmed = !pendingExtras.length || Boolean(verifiedQuote?.fingerprint && pendingExtrasConsent?.fingerprint === verifiedQuote.fingerprint && pendingExtrasConsent.scope === quoteScope);
+  const canConfirmPending = quoteReady && !pendingConfirmed && !uncertain && !restarting && !submit.isPending;
+  const requiresTransfer = paymentMethod === 'instapay' && verifiedQuote?.totals.totalPiastres > 0;
   function place(event) {
     event.preventDefault(); if (placing.current) return; setFieldError('');
     // A disabled submit button is not a submission guarantee (Enter, scripts
@@ -360,23 +371,23 @@ export default function CheckoutPage() {
         <div className="commerce-field"><label htmlFor={`${prefix}-floor`}>Floor</label><input {...control('floor')} maxLength={50}/><FieldError id={`${prefix}-floor`}>{fieldErrors.floor}</FieldError></div>
         <div className="commerce-field"><label htmlFor={`${prefix}-apartment`}>Apartment</label><input {...control('apartment')} maxLength={50}/><FieldError id={`${prefix}-apartment`}>{fieldErrors.apartment}</FieldError></div>
         <details className="commerce-order-notes" open={fieldErrors.notes ? true : undefined}><summary>Add delivery notes<ChevronDown size={18} aria-hidden="true"/></summary><div className="commerce-field"><label htmlFor={`${prefix}-notes`}>Order notes</label><textarea {...control('notes')} maxLength={1000} rows={2}/><FieldError id={`${prefix}-notes`}>{fieldErrors.notes}</FieldError></div></details>
-      </div><p className="commerce-delivery-policy">{engravingOnly ? 'Item handoff and return arrangements are confirmed separately with the store.' : Number.isSafeInteger(totals?.shippingPiastres) ? 'Delivery is included in the confirmed order total.' : customer.governorate ? 'Delivery is confirmed separately until the store activates fixed rates.' : 'Choose your governorate to calculate the delivery total.'}</p>
+      </div><p className="commerce-delivery-policy">{engravingOnly ? 'Item handoff and return arrangements are confirmed separately with the store.' : Number.isSafeInteger(totals?.shippingPiastres) ? 'Delivery is included in the confirmed order total.' : 'Delivery fees will be confirmed with you on WhatsApp after ordering.'}</p>
       {!engravingOnly && <DeliveryPreference hasDestination={Boolean(customer.governorate)} choices={choices} value={delivery} onChange={setDeliveryDraft} disabled={!customer.governorate || quote.isFetching} loading={Boolean(customer.governorate && quote.isFetching)}/>}
-      <fieldset className="commerce-payment"><legend>Payment</legend><label><input type="radio" name="payment" value="cod" disabled={submit.isPending} checked={paymentMethod === 'cod'} onChange={() => { methodChosen.current = true; setPaymentMethod('cod'); }} />{engravingOnly ? 'COD on agreed return / handoff' : 'Cash on Delivery'}</label><label><input type="radio" name="payment" value="instapay" checked={paymentMethod === 'instapay'} onChange={() => { methodChosen.current = true; setPaymentMethod('instapay'); }} />{pendingExtras.length ? 'InstaPay \u2014 confirmed amount' : engravingOnly ? 'InstaPay' : hasEngraving || cart.items.some(item => item.kind === 'gift_box_v2') ? 'InstaPay' : 'InstaPay \u2014 full payment'}</label>
-        {pendingExtras.length > 0 && <div className="commerce-notice">
-          <p>{paymentMethod === 'instapay' ? 'Transfer only the confirmed checkout amount.' : 'The confirmed amount and agreed remaining charges are collected according to the final arrangement.'} The store will confirm extra item prices and any unpriced delivery on WhatsApp. Agreed charges may be collected with delivery.</p>
-          <label><input type="checkbox" disabled={!verifiedQuote || submit.isPending}
-            checked={Boolean(verifiedQuote?.fingerprint && pendingExtrasConsent === verifiedQuote.fingerprint)}
-            onChange={event => setPendingExtrasConsent(event.target.checked ? verifiedQuote?.fingerprint : null)}/>
-            I understand these additional prices require confirmation.</label>
+      <fieldset className="commerce-payment"><legend>Payment</legend><label><input type="radio" name="payment" value="cod" disabled={submit.isPending} checked={paymentMethod === 'cod'} onChange={() => { methodChosen.current = true; setPaymentMethod('cod'); }} />{engravingOnly ? 'COD on agreed return / handoff' : 'Cash on Delivery'}</label><label><input type="radio" name="payment" value="instapay" checked={paymentMethod === 'instapay'} onChange={() => { methodChosen.current = true; setPaymentMethod('instapay'); }} />InstaPay</label>
+        {pendingExtras.length > 0 && <div className="checkout-pending-charges">
+          {quoteReady && <p className="checkout-pay-now"><span>{requiresTransfer ? 'Pay now' : paymentMethod === 'cod' ? 'Confirmed amount for delivery' : 'Confirmed amount'}</span><strong>{money(verifiedQuote.totals.totalPiastres)}</strong></p>}
+          <p>We&apos;ll confirm extra prices and any unpriced delivery on WhatsApp. You can pay the agreed balance on delivery.</p>
+          {canConfirmPending && <button type="button" className="button button-secondary" onClick={() => setPendingExtrasConsent({ fingerprint: verifiedQuote.fingerprint, scope: quoteScope })}>
+            {requiresTransfer ? 'Confirm & view transfer details' : 'Confirm pending charges'}
+          </button>}
         </div>}
-        <div hidden={paymentMethod !== 'instapay'}><CheckoutInstaPay onCheckStatus={checkPaymentStatus} onReloadQuote={reloadCheckoutQuote} recovery={paymentRecovery.data} onRestart={restartCheckout} active={paymentMethod === 'instapay'} key={`${session.ownerKey}:${checkoutKey}`} owner={session.ownerKey} checkoutOwner={checkoutOwner} checkoutKey={checkoutKey} governorate={customer.governorate} delivery={delivery} discountCode={appliedCode} quote={quote} candidateTotal={result?.candidate?.totals.totalPiastres} scope={quoteScope} verifiedQuote={quoteExpired ? null : verifiedQuote} onChange={setCheckoutPayment} suspended={Boolean(!pendingConfirmed || result?.pending || result?.needsReview || sequenceStale || paymentRecovery.isFetching)} disabled={submit.isPending || uncertain || restarting} bindFingerprint={config.data.discountCandidateValidation === true}
-          pendingExtrasAcknowledgedFingerprint={pendingExtras.length && pendingConfirmed ? pendingExtrasConsent : undefined}/></div>
+        <div hidden={paymentMethod !== 'instapay'}><CheckoutInstaPay onCheckStatus={checkPaymentStatus} onReloadQuote={reloadCheckoutQuote} recovery={paymentRecovery.data} onRestart={restartCheckout} active={paymentMethod === 'instapay'} key={`${session.ownerKey}:${checkoutKey}`} owner={session.ownerKey} checkoutOwner={checkoutOwner} checkoutKey={checkoutKey} governorate={customer.governorate} delivery={delivery} discountCode={appliedCode} quote={quote} candidateTotal={result?.candidate?.totals.totalPiastres} scope={quoteScope} verifiedQuote={quoteExpired ? null : verifiedQuote} onChange={setCheckoutPayment} suspended={Boolean(!pendingConfirmed || result?.pending || result?.needsReview || sequenceStale || paymentRecovery.isFetching)} awaitingConfirmation={canConfirmPending} disabled={submit.isPending || uncertain || restarting} bindFingerprint={config.data.discountCandidateValidation === true}
+          pendingExtrasAcknowledgedFingerprint={pendingExtras.length && pendingConfirmed ? pendingExtrasConsent.fingerprint : undefined}/></div>
       </fieldset></fieldset></section>
       <aside className="commerce-summary"><h2>Your Order</h2>{cart.items.map(item => <CheckoutLine key={`${session.ownerKey}:${item.id}`} item={item} owner={session.ownerKey}/>)}
-        {pendingExtras.length > 0 && <dl>{pendingExtras.map((extra, index) => <div key={index}>
+        {pendingExtras.length > 0 && <details className="checkout-pending-items"><summary>Extras awaiting price confirmation</summary><dl>{pendingExtras.map((extra, index) => <div key={index}>
           <dt>{extra.name}{extra.variantLabel && ' · ' + extra.variantLabel} × {extra.quantity}</dt><dd>Price to be confirmed</dd>
-        </div>)}</dl>}
+        </div>)}</dl></details>}
         {!engravingOnly && <CheckoutDiscount id={`${prefix}-discount`} draft={discountCode} change={changeDiscountDraft} apply={applyDiscount}
           remove={() => { setDiscountCode(''); setDiscountResult(null); changeDiscountIntent('', verifiedQuote?.quoteSequence ?? paymentRecovery.data?.quoteSequence); }}
           code={appliedCode} result={result} verifiedTotals={verifiedQuote?.totals} quoteError={quote.error}
@@ -387,14 +398,16 @@ export default function CheckoutPage() {
           onClick={() => void restartCheckout().catch(error => setFieldError(commerceError(error)))}>Continue after transfer cancellation</button>}
         {quote.isFetching && <LoadingState label="Updating your total" count={1}/>}
         {result?.needsReview && <button type="button" className="button button-secondary" disabled={!quoteEnabled || quote.isFetching} onClick={refreshVerifiedQuote}>Check order total</button>}
-        {sequenceStale && <p role="alert">A newer checkout choice is saved. Check the current total before continuing.</p>}
+        {sequenceStale && !needsPaymentRecovery && <p role="alert">A newer checkout choice is saved. Check the current total before continuing.</p>}
         {quoteExpired && <p role="status">Your quote expired. Refresh the total before continuing.</p>}
-        {(sequenceStale || quoteExpired || quote.error && paymentMethod === 'cod') && <button type="button" className="button button-secondary" disabled={!quoteEnabled || quote.isFetching || paymentRecovery.isFetching} onClick={reloadCheckoutQuote}>Refresh order total</button>}
+        {(!needsPaymentRecovery && (sequenceStale || quoteExpired || quote.error && paymentMethod === 'cod')) && <button type="button" className="button button-secondary" disabled={!quoteEnabled || quote.isFetching || paymentRecovery.isFetching} onClick={reloadCheckoutQuote}>Refresh order total</button>}
         {quote.error && (paymentMethod !== 'instapay' || quoteError?.code?.startsWith('DELIVERY_')) && <p className="form-error" role="alert">{commerceError(quote.error)}</p>}
-        {result?.candidate && !verifiedQuote && <p role="status">Total with this discount: {money(result.candidate.totals.totalPiastres)}.</p>}
-        {visibleQuote?.summaryRows && <dl>{visibleQuote.summaryRows.map(row => <div key={row.id}><dt>{row.label}</dt><dd>{money(row.amountPiastres)}</dd></div>)}</dl>}
-        {totals && !verifiedQuote && !quote.isFetching && <p>Last verified total. Check the current total before paying or placing an order.</p>}
-        {totals && <dl>{(totals.discountPiastres || 0) > 0 && <div><dt>Discounts</dt><dd>-{money(totals.discountPiastres)}</dd></div>}<div><dt>Delivery</dt><dd>{Number.isSafeInteger(totals.shippingPiastres) ? money(totals.shippingPiastres) : 'Confirmed separately'}</dd></div><div className="commerce-total"><dt>{pendingExtras.length ? 'Confirmed checkout total' : 'Order total'}</dt><dd>{money(totals.totalPiastres)}</dd></div></dl>}
+        {summaryTotals && <div role="status"><dl>{summaryRows?.map(row => <div key={row.id}><dt>{row.label}</dt><dd>{money(row.amountPiastres)}</dd></div>)}
+          {summaryTotals.discountPiastres > 0 && <div><dt>Discount</dt><dd>-{money(summaryTotals.discountPiastres)}</dd></div>}
+          <div><dt>Delivery</dt><dd>{Number.isSafeInteger(summaryTotals.shippingPiastres) ? money(summaryTotals.shippingPiastres) : 'Confirmed later'}</dd></div>
+          <div className="commerce-total"><dt>{proposedTotals ? 'Proposed total' : quoteReady ? 'Confirmed total' : 'Last verified total'}</dt><dd>{money(summaryTotals.totalPiastres)}</dd></div>
+          {proposedTotals && totals && <div><dt>Previous verified total</dt><dd>{money(totals.totalPiastres)}</dd></div>}
+        </dl>{!quoteReady && !quote.isFetching && <p>Check the current total before paying or placing an order.</p>}</div>}
         {(fieldError || submit.error) && <p className="form-error" role="alert">{fieldError || commerceError(submit.error)}</p>}
         {submit.isPending && <div className="upload-progress"><LoadingSpinner label={uploadStatus || 'Placing your order...'}/></div>}
         <button className="button button-primary" type="submit" disabled={!quoteReady || !pendingConfirmed || submit.isPending || paymentMethod === 'instapay' && !readyPayment || cart.items.some((item) => !item.valid)}>{submit.isPending ? 'Placing your order…' : 'Place Order'}</button>
