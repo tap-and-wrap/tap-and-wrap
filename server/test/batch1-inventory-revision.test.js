@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 import { app } from '../src/app.js';
 import { env } from '../src/config/env.js';
 import { Product } from '../src/models/Product.js';
+import { ProductAddress } from '../src/models/ProductAddress.js';
 import { ComponentOption } from '../src/models/ComponentOption.js';
 import { Category } from '../src/models/Category.js';
 import { User } from '../src/models/User.js';
@@ -61,6 +62,71 @@ async function makeProduct(overrides = {}) {
     mainImageKey: `fixtures/${slug}.webp`, galleryKeys: [`fixtures/${slug}.webp`], pricePiastres: 10000, priceApproved: true,
     inventory: inventory(), visibility: 'public', status: 'ready', ...overrides });
 }
+
+test('inventory endpoint preserves legacy field presence, aliases, visibility and pending discovery', async () => {
+  const flags = [env.signatureExpandedExtrasEnabled, env.signaturePendingExtrasEnabled, env.signaturePendingHoldMinutes];
+  Object.assign(env, { signatureExpandedExtrasEnabled: true, signaturePendingExtrasEnabled: true, signaturePendingHoldMinutes: 30 });
+  try {
+    const host = await makeProduct({ commercialCollection: 'signature' });
+    const id = new mongoose.Types.ObjectId();
+    const raw = { _id: id, __v: 7, commerceRevision: 4, name: 'Legacy pending-price lantern', slug: 'legacy-inventory-lantern',
+      description: 'Owner-edited description', contents: [{ label: 'Lantern', quantity: null }], categoryId: main._id,
+      pricePiastres: null, compareAtPiastres: null, priceApproved: false, visibility: 'public', published: false, status: 'hold',
+      commercialCollection: 'other', mainImageKey: 'fixtures/legacy.webp', galleryKeys: ['fixtures/legacy.webp'],
+      inventory: { ...inventory(), approved: false }, variants: [], createdAt: new Date(0), updatedAt: new Date(0) };
+    await Product.collection.insertOne(raw);
+    const controlId = new mongoose.Types.ObjectId();
+    await Product.collection.insertOne({ ...raw, _id: controlId, slug: 'legacy-generic-save-control' });
+    success(await request('/admin/products/' + controlId, { method: 'PATCH', body: { expectedRevision: 7, inventory: inventory('made_to_order') } }));
+    const control = await Product.collection.findOne({ _id: controlId });
+    assert.equal(control.published, true);
+    assert.ok(Object.hasOwn(control, 'engravingRequest'));
+    assert.equal(control.productEngravingRevision, 0);
+
+    await ProductAddress.create([{ slug: raw.slug, productId: id, canonical: false }, { slug: 'legacy-canonical-lantern', productId: id, canonical: true }]);
+    const aliases = () => ProductAddress.collection.find({ productId: id }).sort({ _id: 1 }).toArray();
+    const before = await Product.collection.findOne({ _id: id }), addresses = await aliases();
+    const path = '/admin/products/' + id + '/inventory';
+    const body = { expectedRevision: 7, ...inventory('made_to_order') };
+    assert.equal((await request(path, { method: 'PATCH', headers: {}, body })).status, 401);
+    assert.equal((await request(path, { method: 'PATCH', headers: customer, body })).status, 403);
+    assert.equal((await request(path, { method: 'PATCH', headers: { ...admin, 'x-csrf-token': '' }, body })).status, 403);
+    assert.equal((await request(path, { method: 'PATCH', body: { ...body, pricePiastres: 0 } })).status, 400);
+    const saved = success(await request(path, { method: 'PATCH', body })).product;
+    const after = await Product.collection.findOne({ _id: id });
+    assert.ok(after.updatedAt > before.updatedAt);
+    assert.deepEqual(after, { ...before, inventory: inventory('made_to_order'), __v: 8, commerceRevision: 5, updatedAt: after.updatedAt });
+    assert.deepEqual(await aliases(), addresses);
+    assert.equal(saved.revision, 8);
+    conflict(await request(path, { method: 'PATCH', body }));
+    const detail = success(await request('/public/products/' + raw.slug)).product;
+    assert.equal(detail.pricePiastres, null);
+    assert.equal(detail.orderingAvailable, false);
+    await mongoose.connection.collection('sitecontents').updateOne({ key: 'website-v1' }, { $set: { signatureAddOns: {
+      revision: 1, items: [], maxPerBox: 20, expanded: { scope: 'all_other', pendingPrice: true, categoryIds: [], excludedCategoryIds: [], excludedProductIds: [] },
+    } } }, { upsert: true });
+    const { items } = success(await request('/commerce/signature-extras/' + host._id + '?section=shop&q=lantern'));
+    assert.deepEqual(items.filter(row => row.id === String(id)).map(row => [row.priceState, row.pricePiastres]), [['pending', null]]);
+  } finally {
+    [env.signatureExpandedExtrasEnabled, env.signaturePendingExtrasEnabled, env.signaturePendingHoldMinutes] = flags;
+  }
+});
+
+test('tracked reservations prevent a mode change while targeted edits preserve variants and owner fields', async () => {
+  const product = await makeProduct({ variants: [{ key: 'red', attributes: [{ name: 'Colour', value: 'Red' }], inventory: inventory('tracked', 4) }] });
+  await Product.collection.updateOne({ _id: product._id }, { $set: { engravingRequest: { enabled: true, fonts: ['fixture'] } } });
+  await Order.collection.insertOne({ charges: [{ kind: 'pending_merchandise', merchandise: { productId: String(product._id),
+    variantKey: null, inventoryMode: 'tracked' }, reservation: { state: 'held' } }] });
+  const before = await Product.collection.findOne({ _id: product._id });
+  const path = '/admin/products/' + product._id + '/inventory';
+  const denied = await request(path, { method: 'PATCH', body: { expectedRevision: 0, ...inventory('made_to_order') } });
+  assert.equal(denied.status, 409);
+  assert.equal(denied.error.code, 'INVENTORY_RESERVED');
+  const saved = success(await request(path, { method: 'PATCH', body: { expectedRevision: 0, available: false } })).product;
+  assert.equal(saved.inventory.available, false);
+  const after = await Product.collection.findOne({ _id: product._id });
+  assert.deepEqual(after, { ...before, inventory: { ...inventory(), available: false, approved: false }, __v: 1, commerceRevision: 1, updatedAt: after.updatedAt });
+});
 async function checkout(product, { quantity = 2, variantKey, customization, discountCode, paymentMethod = 'cod' } = {}) {
   success(await request('/commerce/cart/items', { method: 'POST', headers: customer, body: { productId: String(product._id), quantity,
     ...(variantKey ? { variantKey } : {}), ...(customization ? { customization } : {}) } }), 201);
@@ -169,7 +235,7 @@ for (const winner of ['checkout', 'admin']) {
     };
     try {
       const submitting = intent.submit(); await gate.entered;
-      const editing = request(`/admin/products/${product._id}`, { method: 'PATCH', body: { expectedRevision: 0, inventory: inventory('tracked', 20) } });
+      const editing = request(`/admin/products/${product._id}/inventory`, { method: 'PATCH', body: { expectedRevision: 0, ...inventory('tracked', 20) } });
       if (winner === 'admin') success(await editing);
       gate.release();
       success(await submitting, 201);
@@ -177,7 +243,7 @@ for (const winner of ['checkout', 'admin']) {
       const current = await Product.findById(product._id);
       assert.equal(current.inventory.quantity, winner === 'checkout' ? 8 : 18);
       assert.equal(current.__v, winner === 'checkout' ? 1 : 2);
-      assert.equal(current.commerceRevision, 1);
+      assert.equal(current.commerceRevision, winner === 'checkout' ? 1 : 2);
       assert.equal(await Order.countDocuments(), 1);
     } finally { gate.release(); Product.updateOne = original; }
   });

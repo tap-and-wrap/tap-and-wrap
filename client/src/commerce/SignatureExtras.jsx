@@ -13,7 +13,11 @@ export default function SignatureExtras({ configuration, hostId, hostQuantity, s
       ? await commercePost('/signature-extras/' + hostId + '/validate', { addOns: rows, quantity: hostQuantity })
       : null;
     assertAuthGeneration(generation);
-    onChange(verified?.selections ?? rows, verified?.items.map(item => ({ ...item, available: true, pricePiastres: item.unitPricePiastres })) ?? choices);
+    const previousChoices = new Map(choices.map(item => [JSON.stringify([item.kind, item.id, item.variantKey ?? null]), item]));
+    onChange(verified?.selections ?? rows, verified?.items.map(item => ({
+      ...previousChoices.get(JSON.stringify([item.kind, item.id, item.variantKey ?? null])),
+      ...item, available: true, pricePiastres: item.unitPricePiastres,
+    })) ?? choices);
     setOpen(false);
   }
   return <section className="signature-extras-entry" aria-label="Gift extras">

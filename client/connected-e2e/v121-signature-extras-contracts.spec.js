@@ -8,6 +8,147 @@ async function data(response) {
   return payload.data;
 }
 
+test('Admin saves untouched extras lists, retains exclusions, and reloads a conflicting revision', async ({ page, context }) => {
+  await data(await post(context, '/auth/login', { email: 'admin@connected.example.test', password: 'isolated-fixture-password' }));
+  const product = (await data(await context.request.get(api + '/public/products/restart-241000'))).product;
+  const url = api + '/admin/signature-add-ons';
+  const load = async () => data(await context.request.get(url));
+  const initial = await load();
+  const patch = async payload => context.request.patch(url, { headers: await headers(context), data: payload });
+  const legacy = await data(await patch({ expectedRevision: initial.revision, items: initial.items, maxPerBox: initial.maxPerBox, expanded: null }));
+  await page.goto('/admin/storefront');
+  await page.getByText('Expanded catalogue policy', { exact: true }).click();
+  const scope = page.getByLabel('Catalogue scope');
+  const save = async () => {
+    const response = page.waitForResponse(r => r.url() === url && r.request().method() === 'PATCH');
+    await page.getByRole('button', { name: 'Save signature extras' }).click();
+    return response;
+  };
+  await scope.selectOption('all_other');
+  const first = await data(await save());
+  expect(first.revision).toBe(legacy.revision + 1);
+  expect(first.expanded).toEqual({ scope: 'all_other', categoryIds: [], excludedCategoryIds: [], excludedProductIds: [], pendingPrice: false });
+  await page.getByLabel('Excluded category IDs').fill(product.category._id);
+  await page.getByLabel('Excluded product IDs').fill(' ' + product._id + ', ' + product._id + ' ');
+  const pending = page.getByRole('checkbox', { name: /Allow eligible items/ });
+  await pending.check();
+  const retained = await data(await save());
+  expect(retained.expanded).toMatchObject({ excludedCategoryIds: [product.category._id], excludedProductIds: [product._id], pendingPrice: true });
+  await scope.selectOption('');
+  await scope.selectOption('all_other');
+  await expect(pending).toBeChecked();
+  await expect(page.getByLabel('Excluded product IDs')).toHaveValue(product._id);
+  await data(await patch({ expectedRevision: retained.revision, items: retained.items, maxPerBox: 4, expanded: retained.expanded }));
+  expect((await save()).status()).toBe(409);
+  await expect(page.getByLabel('Excluded product IDs')).toHaveValue(product._id);
+  await page.getByRole('button', { name: 'Reload saved extras' }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Maximum extras per box', exact: true })).toHaveValue('4');
+  expect((await data(await save())).expanded).toEqual(retained.expanded);
+});
+
+test('Made by Request discovery and shared extra rows retain selection, limits and artwork', async ({ page, browser, context }, info) => {
+  test.setTimeout(120000);
+  const admin = await browser.newContext();
+  try {
+    await data(await post(admin, '/auth/login', { email: 'admin@connected.example.test', password: 'isolated-fixture-password' }));
+    await context.route('https://catalog.connected.example.test/**', route => route.fulfill({ status: 404 }));
+    const category = (await data(await admin.request.get(api + '/public/products/restart-241000'))).product.category;
+    const common = { categoryId: category._id, visibility: 'public', status: 'ready', mainImageKey: 'fixtures/refinements.webp',
+      galleryKeys: ['fixtures/refinements.webp'], inventory: { mode: 'tracked', quantity: 5, approved: false, available: true } };
+    const create = async (name, slug, additional) => (await data(await post(admin, '/admin/products', { ...common, name, slug, ...additional }))).product;
+    const host = await create('Extras Handover Fixture', 'extras-handover-fixture', { commercialCollection: 'signature', pricePiastres: 250000,
+      priceApproved: true, inventory: { mode: 'made_to_order', approved: true, available: true } });
+    const pending = await create('Availability Review Watch', 'availability-review-watch', { commercialCollection: 'other',
+      description: 'Fixture description to preserve', contents: [{ label: 'Fixture contents', quantity: null }] });
+    const settingsUrl = api + '/admin/signature-add-ons';
+    const settings = await data(await admin.request.get(settingsUrl));
+    await data(await admin.request.patch(settingsUrl, { headers: await headers(admin), data: {
+      expectedRevision: settings.revision, maxPerBox: 20, items: [{ kind: 'component', id: 'chocolate-1', enabled: true, maxQuantity: 2 }],
+      expanded: { scope: 'categories', categoryIds: [category._id], excludedCategoryIds: [], excludedProductIds: [], pendingPrice: true },
+    } }));
+    const discovery = async () => (await data(await context.request.get(api + '/commerce/signature-extras/' + host._id + '?section=shop&q=Availability+Review+Watch'))).items;
+    expect(await discovery()).toEqual([]);
+    const patch = async expectedRevision => admin.request.patch(api + '/admin/products/' + pending._id + '/inventory', {
+      headers: await headers(admin), data: { expectedRevision, mode: 'made_to_order', quantity: null, approved: true, available: true },
+    });
+    const updated = (await data(await patch(pending.revision))).product;
+    expect(updated).toMatchObject({ _id: pending._id, slug: pending.slug, description: pending.description,
+      contents: pending.contents, pricePiastres: null, galleryKeys: pending.galleryKeys, variants: pending.variants });
+    expect((await patch(pending.revision)).status()).toBe(409);
+    expect(await discovery()).toEqual([expect.objectContaining({ id: pending._id, priceState: 'pending', pricePiastres: null, available: true })]);
+
+    for (let i = 0; i < 13; i++) {
+      await create('Page choice ' + i, 'handover-page-choice-' + i, { commercialCollection: 'other', pricePiastres: 1000,
+        priceApproved: true, inventory: { mode: 'tracked', quantity: 3, approved: true, available: true } });
+    }
+    await page.goto('/products/' + host.slug);
+    const trigger = page.getByRole('button', { name: 'Choose your extras' });
+    await trigger.click();
+    const dialog = page.getByRole('dialog', { name: 'Choose your extras' });
+    await expect(dialog.getByRole('heading', { name: 'Selected extras' })).toHaveCount(0);
+    const searchFor = async text => {
+      await dialog.getByRole('searchbox', { name: 'Search extras' }).fill(text);
+      await dialog.getByRole('button', { name: 'Search', exact: true }).click();
+    };
+    await searchFor('Availability Review Watch');
+    await dialog.getByRole('button', { name: 'Add one Availability Review Watch' }).click();
+    await searchFor('Page choice');
+    const more = dialog.getByRole('button', { name: 'More choices' });
+    await more.click();
+    const paged = dialog.getByRole('button', { name: /^Add one Page choice 12$/ });
+    await paged.click();
+    await paged.click();
+    await paged.click();
+    await paged.click();
+    await expect(dialog.getByText('Only 3 of this item are currently available.')).toBeVisible();
+    await expect(dialog.getByLabel('Per box for Page choice 12')).toHaveText('3');
+    await dialog.getByRole('searchbox', { name: 'Search extras' }).clear();
+    await dialog.getByRole('button', { name: 'Chocolates', exact: true }).click();
+    const addChocolate = dialog.getByRole('button', { name: 'Add one Synthetic chocolate-1' });
+    const art = dialog.locator('img.signature-extras-cutout');
+    await expect(art).toHaveAttribute('src', /\/1200\/chocolate\/chocolate-1-builder\.webp$/);
+    await expect.poll(() => art.evaluate(el => el.complete && el.naturalWidth > 0)).toBe(true);
+    await addChocolate.click();
+    await addChocolate.click();
+    await addChocolate.press('Enter');
+    await addChocolate.press('Enter');
+    await expect(dialog.getByText('You can add up to 2 units of this extra per box.')).toHaveCount(1);
+    const notice = dialog.locator('[data-sonner-toast]');
+    await expect(notice).toBeInViewport();
+    const toastBounds = await notice.boundingBox();
+    expect(toastBounds.y).toBeGreaterThanOrEqual((await dialog.boundingBox()).y);
+    await expect(dialog.getByLabel('Per box for Synthetic chocolate-1')).toHaveText('2');
+    // Leave the limit feedback out of the clean layout screenshots.
+    await dialog.getByRole('button', { name: 'Chocolates', exact: true }).hover();
+    await expect(notice).toHaveCount(0);
+    const capture = async (name, width) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(() => document.fonts.ready);
+      const layout = await dialog.evaluate(root => {
+        const body = root.querySelector('.signature-extras-body'), footer = root.querySelector('.signature-extras-footer');
+        return { horizontallyFits: root.scrollWidth <= root.clientWidth && body.scrollWidth <= body.clientWidth,
+          footerClear: body.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top + 1 };
+      });
+      expect(layout).toEqual({ horizontallyFits: true, footerClear: true });
+      if (name === 'chocolates' && width === 1440) expect((await dialog.boundingBox()).height).toBeLessThan(520);
+      if ([390,1440].includes(width)) await dialog.screenshot({ path: info.outputPath(name + '-' + width + '.png'), animations: 'disabled' });
+    };
+    for (const width of [320,390,440,768,1024,1440]) await capture('chocolates', width);
+    await dialog.getByRole('button', { name: 'Selected (3)' }).click();
+    await expect(dialog.getByText('Price to be confirmed', { exact: true })).toBeVisible();
+    await expect(dialog.getByText(/We confirm extra prices on WhatsApp/)).toBeVisible();
+    const missing = dialog.getByRole('listitem').filter({ hasText: 'Availability Review Watch' }).locator('.signature-extras-thumbnail svg');
+    await expect(missing).toBeVisible();
+    await expect(dialog.getByText('Artwork unavailable')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Remove one Synthetic chocolate-1' }).click();
+    for (const width of [320,390,440,768,1024,1440]) await capture('selected-and-pending', width);
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await expect(dialog.getByRole('button', { name: 'Selected (0)' })).toBeVisible();
+  } finally { await admin.close(); }
+});
+
 test('expanded extras use real discovery, cart revisions, pending checkout and owner agreement', async ({ page, browser, context }, info) => {
   test.setTimeout(120000);
   const admin = await browser.newContext();
@@ -62,13 +203,16 @@ test('expanded extras use real discovery, cart revisions, pending checkout and o
     await dialog.getByRole('searchbox', { name: 'Search extras' }).fill('No matching extras fixture');
     await dialog.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(dialog.getByText('No available choices on this page.')).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Remove Fixture Watch Warm gold', exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Selected (2)', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Remove one Fixture Watch · Warm gold', exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Shop Gifts', exact: true }).click();
     await dialog.getByRole('searchbox', { name: 'Search extras' }).fill('Fixture Watch');
     await dialog.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(dialog.getByLabel('Per box for Fixture Watch · Warm gold')).toHaveText('2');
     await screenshot(page, 'selector-search-variants-quantities', [320, 390, 440, 768, 1024, 1440]);
     await page.setViewportSize({ width: 320, height: 700 });
-    const removeSelected = dialog.getByRole('button', { name: 'Remove Fixture Watch Warm gold', exact: true });
+    await dialog.getByRole('button', { name: 'Selected (2)', exact: true }).click();
+    const removeSelected = dialog.getByRole('button', { name: 'Remove one Fixture Watch · Warm gold', exact: true });
     await removeSelected.focus();
     await expect(removeSelected).toBeFocused();
     await expect(removeSelected).toBeInViewport();
@@ -82,9 +226,10 @@ test('expanded extras use real discovery, cart revisions, pending checkout and o
     await page.goto('/cart');
     await page.getByRole('button', { name: 'Edit extras' }).click();
     const edit = page.getByRole('dialog', { name: 'Edit gift extras' });
-    await expect(edit.getByRole('button', { name: 'Remove Fixture Watch Silver', exact: true })).toBeVisible();
+    await edit.getByRole('button', { name: 'Selected (2)', exact: true }).click();
+    await expect(edit.getByRole('button', { name: 'Remove one Fixture Watch · Silver', exact: true })).toBeVisible();
     await screenshot(page, 'cart-edit-extras');
-    await edit.getByRole('button', { name: 'Remove Fixture Watch Silver', exact: true }).click();
+    await edit.getByRole('button', { name: 'Remove one Fixture Watch · Silver', exact: true }).click();
     await edit.getByRole('button', { name: 'Save extras' }).click();
     await expect(edit).toHaveCount(0);
     const cart = (await data(await context.request.get(api + '/commerce/cart'))).cart;

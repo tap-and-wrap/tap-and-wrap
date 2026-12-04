@@ -8,6 +8,7 @@ import { attachProductPaths, productIdentityFilter, reserveProductAddresses } fr
 import { categoryPublicPaths } from '../../../shared/category-paths.mjs';
 import { validateMediaReferences } from './media.js';
 import { Product } from '../models/Product.js';
+import { Order } from '../models/Order.js';
 import { Category } from '../models/Category.js';
 import { ComponentOption } from '../models/ComponentOption.js';
 import { publicProductFilter, displayProductFilter, approvedProductPriceFilter, orderableProductStockFilter, soldOutProductStockFilter } from './product-policy.js';
@@ -16,7 +17,7 @@ import { adminProductPreviewPresentation, isAdminPreviewEnabled, stagingProductP
 import { env } from '../config/env.js';
 import { ownerProductInput } from './owner-workflow.js';
 import { assertDatabaseWriteAllowed } from '../config/database-safety.js';
-import { adminRevision, prepareAdminRevision, revisionOf } from '../utils/admin-revision.js';
+import { adminRevision, assertExpectedRevision, prepareAdminRevision, revisionOf } from '../utils/admin-revision.js';
 import { recordAdminAudit } from '../commerce/audit.js';
 import { validateCatalogCategoryReferences, fenceCategoryRelation } from './category-integrity.js';
 
@@ -333,6 +334,45 @@ export async function createProduct(input, { actor } = {}) {
     await validateMediaReferences([product.mainImageKey, ...product.galleryKeys], { session });
     await product.save({ session });
     await catalogAudit(actor, 'product', 'created', product, input, null, session);
+    return getAdminProduct(product._id, { session });
+  });
+}
+
+export async function updateProductInventory(id, { inventory, expectedRevision }, { actor } = {}) {
+  assertDatabaseWriteAllowed(Product.db, env);
+  return catalogTransaction(async (session) => {
+    const current = await Product.findById(id).session(session).lean().maxTimeMS(QUERY_TIMEOUT_MS);
+    if (!current) throw catalogError(404, 'PRODUCT_NOT_FOUND', 'Product not found');
+    assertExpectedRevision(current, expectedRevision);
+    const product = Product.hydrate(current);
+    const next = mergeInventory(product.inventory, inventory);
+    await validateCatalogCategoryReferences(product.categoryId, product.subcategoryId, { session });
+    await validateMediaReferences([product.mainImageKey, ...product.galleryKeys], { session });
+    product.inventory = next;
+    await product.validate();
+
+    if (current.inventory?.mode === 'tracked' && next.mode !== 'tracked') {
+      const charge = { kind: 'pending_merchandise', 'merchandise.productId': String(id),
+        'merchandise.variantKey': null, 'merchandise.inventoryMode': 'tracked' };
+      // Checkout and reacquisition also write this product inside their
+      // transaction. A concurrent hold wins the same product write fence.
+      const reservation = await Order.exists({ $or: [
+        { charges: { $elemMatch: { ...charge, 'reservation.state': 'held' } } },
+        { fulfillmentState: { $nin: ['delivered', 'returned', 'cancelled', 'completed_with_changes'] },
+          charges: { $elemMatch: { ...charge, 'reservation.state': 'committed' } } },
+      ] }).session(session).maxTimeMS(QUERY_TIMEOUT_MS);
+      if (reservation) throw catalogError(409, 'INVENTORY_RESERVED', 'Resolve the existing tracked inventory reservation before switching modes.');
+    }
+
+    // Hydration and validation above are in-memory only. A document save
+    // would persist Mongoose defaults and recompute the legacy published field.
+    const revisionFilter = current.__v === undefined ? { $exists: false } : current.__v;
+    const result = await Product.updateOne({ _id: product._id, __v: revisionFilter }, {
+      $set: { inventory: next, updatedAt: new Date() },
+      $inc: { __v: 1, commerceRevision: 1 },
+    }, { session, runValidators: true, timestamps: false, maxTimeMS: QUERY_TIMEOUT_MS });
+    if (result.matchedCount !== 1) throw catalogError(409, 'EDIT_CONFLICT', 'This record changed. Reload it before saving.');
+    await catalogAudit(actor, 'product', 'updated', { _id: product._id, __v: expectedRevision + 1 }, { inventory: next }, expectedRevision, session);
     return getAdminProduct(product._id, { session });
   });
 }

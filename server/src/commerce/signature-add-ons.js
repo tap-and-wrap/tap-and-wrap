@@ -295,8 +295,11 @@ export async function discoverSignatureExtras(host, { section, q, cursor, quanti
     const maxQuantity = allowedExtra(row, records, settings, policy, host._id);
     if (!maxQuantity || !policy.expanded && row.kind === 'product' && !legacyPricedProduct(records.products.get(row.id))) return [];
     const variants = records.products.get(row.id)?.variants;
+    const sharedMaxQuantity = policy.expanded && variants?.length
+      ? settings.items.find(item => identity(item) === identity(row))?.maxQuantity : undefined;
     return (variants?.length ? variants : [null]).map(variant => presentChoice({ ...row, maxQuantity }, records, variant, quantity, { pending, allowComplimentary: Boolean(policy.expanded) }))
-      .filter(item => item && (item.available || !policy.expanded));
+      .filter(item => item && (item.available || !policy.expanded))
+      .map(item => sharedMaxQuantity == null ? item : { ...item, sharedMaxQuantity });
   }) };
 }
 
