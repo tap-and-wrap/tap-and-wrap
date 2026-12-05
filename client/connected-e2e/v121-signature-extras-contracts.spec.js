@@ -255,6 +255,11 @@ test('expanded extras use real discovery, cart revisions, pending checkout and o
     await page.getByText('Extras awaiting price confirmation', { exact: true }).click();
     await screenshot(page, 'pending-checkout-summary', [390, 1440], page.locator('.commerce-checkout-layout > .commerce-summary'));
     await screenshot(page, 'pending-checkout-consent', [390, 1440], page.locator('.commerce-payment'));
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 940 });
+      await page.locator('.checkout-instapay').screenshot({ path: info.outputPath(`manual-proof-selected-${width}.png`), animations: 'disabled', style: '.checkout-transfer-card bdi { visibility: hidden !important; }' });
+    }
+    expect(payments).toHaveLength(0);
     const placed = page.waitForResponse(r => r.url().endsWith('/commerce/orders') && r.request().method() === 'POST');
     await submit.click();
     const order = (await data(await placed)).order;
@@ -299,7 +304,7 @@ test('expanded extras use real discovery, cart revisions, pending checkout and o
   } finally { await admin.close(); }
 });
 
-test('pending InstaPay discount can recover an issued reference before confirming the new amount', async ({ page, browser, context }, info) => {
+test('manual InstaPay reprices boxes and discounts without issuing references', async ({ page, browser, context }, info) => {
   test.setTimeout(90000);
   const admin = await browser.newContext();
   try {
@@ -334,27 +339,19 @@ test('pending InstaPay discount can recover an issued reference before confirmin
         await page.setViewportSize({ width, height: 940 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.locator(selector).screenshot({ path: info.outputPath(`${name}-${width}.png`), animations: 'disabled',
-          style: '.site-header, .announcement, .skip-navigation, [data-sonner-toaster] { visibility: hidden !important; }' });
+          style: '.site-header, .announcement, .skip-navigation, [data-sonner-toaster], .checkout-transfer-card bdi { visibility: hidden !important; }' });
       }
     }
     await page.goto('/checkout');
     await page.getByLabel(/^Governorate/).selectOption('cairo');
     await page.getByRole('radio', { name: /InstaPay/ }).check();
-    const confirmCharges = page.getByRole('button', { name: 'Confirm & view transfer details' });
-    await expect(confirmCharges).toBeVisible();
-    for (const width of [320, 390, 440, 768, 1024, 1440]) {
-      await page.setViewportSize({ width, height: 940 });
-      await expect(confirmCharges).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    }
-    await capture('.checkout-pending-charges', 'pending-charge-confirmation');
-    await capture('.commerce-summary', 'checkout-without-discount');
-    await confirmCharges.click();
     const amount = page.getByRole('button', { name: 'Copy transfer amount' });
     await expect(amount).toHaveText('EGP 2,660.00');
-    expect(paymentRequests).toHaveLength(1);
-    const firstKey = paymentRequests[0].checkoutKey;
-    const originalSingle = await data(await context.request.get(api + '/commerce/checkout/payments/' + firstKey));
+    for (const width of [320, 390, 440, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 940 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+    await capture('.checkout-pending-charges', 'pending-charge-disclosure');
     async function applyCode() {
       const input = page.getByRole('textbox', { name: 'Discount code', exact: true });
       if (!await input.isVisible()) await page.locator('.checkout-discount-editor > summary').click();
@@ -364,72 +361,53 @@ test('pending InstaPay discount can recover an issued reference before confirmin
       return data(await response);
     }
     const rejected = await applyCode();
-    expect(rejected.rejection).toMatchObject({ code:'DISCOUNT_MINIMUM', minimumSubtotalPiastres:400000, qualifyingSubtotalPiastres:200000, baseVerified:true });
+    expect(rejected.rejection).toMatchObject({ code: 'DISCOUNT_MINIMUM', qualifyingSubtotalPiastres: 200000, baseVerified: true });
     await expect(amount).toHaveText('EGP 2,660.00');
-    expect((await data(await context.request.get(api + '/commerce/checkout/payments/' + firstKey))).payment.reference).toBe(originalSingle.payment.reference);
     await capture('.commerce-summary', 'checkout-rejected-discount');
-    await page.goto('/cart');
-    await expect(page.getByText('Some extras are awaiting price confirmation.')).toBeVisible();
-    await expect(page.locator('.cart-extras li').first()).toBeHidden();
-    await capture('.cart-v2-line', 'cart-extras-collapsed');
-    await page.getByText('View extras', { exact: true }).click();
-    await expect(page.locator('.cart-extras li').first()).toBeVisible();
-    await page.getByRole('button', { name: /^Increase quantity for/ }).click();
-    await expect(page.locator('.cart-v2-total')).toContainText('EGP 5,320.00');
-    await expect(page.locator('.cart-extras')).toContainText('1 per box · 2 total');
-    await capture('.cart-v2-line', 'cart-extras-expanded');
-    await page.getByRole('link', { name: 'Proceed to Checkout' }).click();
-    await page.getByLabel(/^Governorate/).selectOption('cairo');
-    const update = page.getByRole('button', { name: 'Update payment details' });
-    await update.click();
-    await page.getByRole('button', { name: "No, I haven't transferred" }).click();
-    await expect(confirmCharges).toBeEnabled();
-    const beforePreparation = await applyCode();
-    expect(beforePreparation.totals.totalPiastres).toBe(492000);
-    await expect(page.locator('.commerce-total')).toContainText('Confirmed totalEGP 4,920.00');
-    await expect(confirmCharges).toBeEnabled();
-    expect(paymentRequests).toHaveLength(1);
-    await page.getByRole('button', { name: 'Remove code' }).click();
-    await expect(page.locator('.commerce-total')).toContainText('Confirmed totalEGP 5,320.00');
-    const firstPayment = page.waitForResponse(response => response.url().endsWith('/checkout/payments') && response.request().method() === 'POST');
-    await confirmCharges.click();
-    const original = await data(await firstPayment);
-    const originalKey = (await firstPayment).request().postDataJSON().checkoutKey;
-    await expect(amount).toHaveText('EGP 5,320.00');
-    const quoteResponse = page.waitForResponse(response => response.url().endsWith('/checkout/quote') && response.request().postDataJSON().discountCode === 'PENDINGTEN');
-    const candidate = await applyCode();
-    const repriced = await quoteResponse;
-    const error = (await repriced.json()).error.code;
-    expect(candidate.totals).toMatchObject({ discountPiastres: 40000, totalPiastres: 492000 });
-    expect(candidate.summaryRows).toEqual([
-      { id:'products', label:'Products', amountPiastres:400000 }, { id:'extras', label:'Gift extras', amountPiastres:132000 },
-    ]);
-    expect(error).toBe('CHECKOUT_PAYMENT_CHANGED');
-    await info.attach('checkout-recovery-boundary', { contentType: 'application/json', body: JSON.stringify({ candidate: candidate.totals, quoteStatus: repriced.status(), error }) });
-    await expect(amount).toHaveCount(0);
-    await expect(update).toBeVisible();
-    await expect(confirmCharges).toHaveCount(0);
-    await expect(page.locator('.commerce-total')).toContainText('Proposed totalEGP 4,920.00');
-    await capture('.checkout-payment-update', 'payment-update-required');
-    await capture('.commerce-summary', 'checkout-proposed-discount');
-    await update.click();
-    await page.getByRole('button', { name: "No, I haven't transferred" }).click();
-    await expect(confirmCharges).toBeEnabled();
-    await expect(amount).toHaveCount(0);
-    const replacementResponse = page.waitForResponse(response => response.url().endsWith('/checkout/payments') && response.request().method() === 'POST');
-    await confirmCharges.click();
-    const replacement = await data(await replacementResponse);
-    const replacementInput = (await replacementResponse).request().postDataJSON();
-    expect(replacementInput.pendingExtrasAcknowledgedFingerprint).toBe(replacementInput.expectedFingerprint);
-    expect(replacementInput.checkoutKey).not.toBe(originalKey);
-    expect(replacement.payment.reference).not.toBe(original.payment.reference);
+    async function increase(total) {
+      await page.goto('/cart');
+      await expect(page.getByText('Some extras are awaiting price confirmation.')).toBeVisible();
+      await expect(page.locator('.cart-extras li').first()).toBeHidden();
+      await capture('.cart-v2-line', 'cart-extras-collapsed-' + total);
+      const disclosure = page.locator('.cart-extras summary');
+      await expect(disclosure).toHaveCSS('display', 'flex');
+      await expect(disclosure).toHaveCSS('list-style-type', 'none');
+      await expect(disclosure).toHaveCSS('text-decoration-line', 'none');
+      await disclosure.press('Enter');
+      await expect(page.locator('.cart-extras li').first()).toBeVisible();
+      await page.getByRole('button', { name: /^Increase quantity for/ }).click();
+      await expect(page.locator('.cart-v2-total')).toContainText(total);
+      await capture('.cart-v2-line', 'cart-extras-expanded-' + total);
+      await page.getByRole('link', { name: 'Proceed to Checkout' }).click();
+      await page.getByLabel(/^Governorate/).selectOption('cairo');
+      await page.getByRole('radio', { name: /InstaPay/ }).check();
+      await expect(amount).toHaveText(total);
+    }
+    await increase('EGP 5,320.00');
+    expect((await applyCode()).totals.totalPiastres).toBe(492000);
     await expect(amount).toHaveText('EGP 4,920.00');
-    expect(paymentRequests.filter(request => request.checkoutKey === replacementInput.checkoutKey)).toHaveLength(1);
-    await capture('.checkout-transfer-amount', 'payment-updated-amount');
+    await capture('.checkout-instapay', 'manual-instapay-two-boxes');
     await capture('.commerce-summary', 'checkout-verified-discount');
-    expect(await data(await context.request.get(api + '/commerce/checkout/payments/' + originalKey))).toMatchObject({
-      cancelledNoTransfer: true, payment: { reference: original.payment.reference, amountPiastres: 532000 },
-    });
+    const staleProof = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWO4NbsXAARVAgOYIL6CAAAAAElFTkSuQmCC', 'base64');
+    await chooseImageFiles(page, page, /^InstaPay: Choose screenshot/i, { name: 'stale-fixture.png', mimeType: 'image/png', buffer: staleProof });
+    await expect(page.getByAltText('Selected transaction screenshot')).toBeVisible();
+    await page.getByRole('button', { name: 'Remove code' }).click();
+    await expect(page.locator('.checkout-instapay [role=alert]').filter({ hasText: 'Your screenshot is still available here' })).toBeVisible();
+    await expect(page.getByAltText('Selected transaction screenshot')).toBeVisible();
+    await expect(amount).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Place Order', exact: true })).toBeDisabled();
+    await applyCode();
+    await expect(amount).toHaveText('EGP 4,920.00');
+    await page.getByRole('button', { name: 'Remove screenshot' }).click();
+    await page.getByRole('button', { name: 'Remove code' }).click();
+    await expect(amount).toHaveText('EGP 5,320.00');
+    await increase('EGP 7,980.00');
+    expect((await applyCode()).totals.totalPiastres).toBe(738000);
+    await expect(amount).toHaveText('EGP 7,380.00');
+    await page.getByRole('radio', { name: 'Cash on Delivery' }).check();
+    await expect(amount).toHaveCount(0);
+    await capture('.commerce-summary', 'checkout-cod');
+    expect(paymentRequests).toHaveLength(0);
   } finally { await admin.close(); }
 });
 
@@ -455,6 +433,7 @@ test('pending InstaPay keeps an immutable initial transfer through agreement and
       expectedRevision: settings.revision, maxPerBox: settings.maxPerBox, items: settings.items,
       expanded: { scope: 'categories', categoryIds: [category._id], excludedCategoryIds: [], excludedProductIds: [], pendingPrice: true },
     } }));
+    await data(await post(context, '/auth/login', { email: 'alice@connected.example.test', password: 'isolated-fixture-password' }));
     const addOns = [{ kind: 'product', id: known._id, quantity: 2 }, { kind: 'product', id: pending._id, quantity: 1, priceState: 'pending' }];
     const cart = await data(await post(context, '/commerce/cart/items', { productId: host._id, quantity: 2, addOns }));
     expect(cart.cart.items[0].addOnItems).toEqual(expect.arrayContaining([
@@ -495,23 +474,13 @@ test('pending InstaPay keeps an immutable initial transfer through agreement and
     await page.getByLabel(/^City \/ Area/).fill('Synthetic city');
     await page.getByLabel(/^Street address/).fill('Synthetic address');
     await page.getByRole('radio', { name: /InstaPay/ }).check();
-    const acknowledgement = page.getByRole('button', { name: 'Confirm & view transfer details' });
-    await expect(acknowledgement).toBeEnabled();
-    await expect(page.getByRole('button', { name: 'Copy transfer amount' })).toHaveCount(0);
-    expect(payments).toHaveLength(0);
-    const prepared = page.waitForResponse(r => r.url().endsWith('/checkout/payments') && r.request().method() === 'POST');
-    await acknowledgement.click();
-    const reference = (await data(await prepared)).payment;
-    expect(reference.amountPiastres).toBe(310000);
     const amount = page.locator('.checkout-transfer-amount');
+    await expect(amount.getByRole('button', { name: 'Copy transfer amount' })).toHaveText('EGP 3,100.00');
+    await expect(page.getByRole('button', { name: 'Place Order', exact: true })).toBeDisabled();
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 940 });
-      await expect(amount.getByRole('button', { name: 'Copy transfer amount' })).toHaveText('EGP 3,100.00');
       await amount.screenshot({ path: info.outputPath(`pending-instapay-confirmed-amount-${width}.png`), animations: 'disabled' });
     }
-    expect(payments[0].pendingExtrasAcknowledgedFingerprint).toBe(payments[0].expectedFingerprint);
-    const replay = (await data(await post(context, '/commerce/checkout/payments', payments[0]))).payment;
-    expect(replay.reference).toBe(reference.reference);
     const abandoned = { checkoutKey: crypto.randomUUID(), paymentMethod: 'instapay', governorate: 'cairo' };
     const abandonedQuote = await data(await post(context, '/commerce/checkout/quote', abandoned));
     const old = (await data(await post(context, '/commerce/checkout/payments', {
@@ -522,19 +491,43 @@ test('pending InstaPay keeps an immutable initial transfer through agreement and
     expect(late).toEqual([expect.objectContaining({ reference: old.reference, cancelledNoTransfer: true, proofReceived: false, state: 'reconciliation' })]);
     const stranger = await browser.newContext();
     try {
-      const other = await data(await stranger.request.get(api + '/commerce/checkout/payments/' + payments[0].checkoutKey));
+      const other = await data(await stranger.request.get(api + '/commerce/checkout/payments/' + abandoned.checkoutKey));
       expect(other.payment).toBeNull();
     } finally { await stranger.close(); }
     await page.getByLabel('Transfer sender name').fill('Synthetic sender');
     await chooseImageFiles(page, page, /^InstaPay: Choose screenshot/i, { name: 'synthetic-proof.png', mimeType: 'image/png', buffer: png });
-    const placed = page.waitForResponse(r => r.url().endsWith('/commerce/orders') && r.request().method() === 'POST');
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 940 });
+      await page.locator('.checkout-instapay').screenshot({ path: info.outputPath(`manual-proof-selected-${width}.png`), animations: 'disabled', style: '.checkout-transfer-card bdi { visibility: hidden !important; }' });
+    }
+    expect(payments).toHaveLength(0);
+    let order;
+    let observedSubmissions = 0;
+    await page.route('**/api/v1/commerce/orders', async route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      observedSubmissions++;
+      const response = await route.fetch();
+      order = (await data(response)).order;
+      await route.fulfill({ response, status: 503, json: { error: { code: 'FIXTURE_LOST_RESPONSE' } } });
+    });
     await page.getByRole('button', { name: 'Place Order', exact: true }).click();
-    const order = (await data(await placed)).order;
+    const recover = page.getByRole('button', { name: 'Check submission status' });
+    await expect(recover).toBeVisible();
+    const recovered = page.waitForResponse(response => response.url().includes('/checkout/submissions/') && response.ok());
+    await recover.click();
+    expect((await data(await recovered)).order.id).toBe(order.id);
+    expect(observedSubmissions).toBe(1);
     expect(order.paymentState).toBe('awaiting_verification');
-    expect(order.checkoutPayment).toMatchObject({ amountPiastres: 310000, reference: reference.reference });
+    expect(order.checkoutPayment).toMatchObject({ amountPiastres: 310000 });
+    expect(order.checkoutPayment.reference).toBeUndefined();
     const orderPath = '/admin/commerce/orders/' + order.id;
     let current = (await data(await admin.request.get(api + orderPath))).order;
     const proof = current.proofs[0];
+    const privateProof = await admin.request.get(api + orderPath + '/proof');
+    expect(privateProof.ok()).toBe(true);
+    expect(privateProof.headers()['content-type']).toContain('image/png');
+    expect(await privateProof.body()).toEqual(png);
+    expect((await context.request.get(api + orderPath + '/proof')).status()).toBe(403);
     expect(proof.scope).toBe('checkout');
     const command = async input => {
       current = (await data(await post(admin, orderPath + '/accounting', {

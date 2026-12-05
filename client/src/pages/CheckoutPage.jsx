@@ -2,6 +2,7 @@ import DeliveryPreference from '../commerce/DeliveryPreference.jsx';
 import { assertAuthGeneration, authGeneration } from '../services/api.js';
 import CheckoutDiscount from '../commerce/CheckoutDiscount.jsx';
 import CheckoutInstaPay from '../commerce/CheckoutInstaPay.jsx';
+import ManualInstaPay, { clearManualProof } from '../commerce/ManualInstaPay.jsx';
 import OrderSuccess from '../commerce/OrderSuccess.jsx';
 import LoadingState, { LoadingSpinner } from '../components/LoadingState.jsx';
 import { ChevronDown } from 'lucide-react';
@@ -82,6 +83,8 @@ export default function CheckoutPage() {
   const confirmed = useCallback((result) => {
     const order = result.order;
     if (!order?.id && !order?._id) throw new Error('The server did not return an order confirmation. Check submission status before trying again.');
+    paymentChannel.current?.postMessage({ submitted: true });
+    clearManualProof(checkoutSession(checkoutOwner).key);
     completedCheckout(checkoutOwner, order.id || order._id);
     clearCheckoutSession(checkoutOwner); submissionKey.current = null;
     try { emitTracking(result.tracking); emitTracking(result.paymentTracking); } catch { /* Optional tracking cannot hide an accepted order. */ }
@@ -113,23 +116,31 @@ export default function CheckoutPage() {
       setCheckoutPayment(null); setKeyRevision(value=>value+1);
       return;
     }
+    if (config.data?.manualCheckout && recovered?.cancelledNoTransfer && checkoutSession(checkoutOwner).key === checkoutKey) {
+      clearCheckoutSession(checkoutOwner);
+      persistCheckoutSession(checkoutOwner);
+      setKeyRevision(value => value + 1);
+      return;
+    }
     if (recovered?.delivery?.governorate) setCustomer(current => current.governorate ? current : { ...current, governorate: recovered.delivery.governorate });
     if (!methodChosen.current && recovered?.paymentMethod) {
       setPaymentMethod(recovered.paymentMethod === 'instapay' && (recovered.paymentRecoverable === false || !['prepared','proof_received','reconciliation'].includes(recovered.payment?.state)) ? 'cod' : recovered.paymentMethod);
     }
-  },[paymentRecovery.data, checkoutOwner, checkoutKey, uncertain, cart.items.length, confirmed, accepted]);
+  },[paymentRecovery.data, checkoutOwner, checkoutKey, uncertain, cart.items.length, confirmed, accepted, config.data?.manualCheckout]);
   const recoveredPayment = useQuery({ queryKey: privateQueryKey(session.ownerKey, 'checkout-completed-order', completedId), queryFn: ({signal}) => commerceGet(`/orders/${completedId}`, undefined, signal), enabled: session.ready && !cart.items.length && Boolean(completedId) && !accepted, retry: false, gcTime: 0 });
   useEffect(() => {
     if (recoveredPayment.data?.order) { acceptedOwner.current = session.ownerKey; setAccepted(recoveredPayment.data.order); }
   }, [recoveredPayment.data, session.ownerKey]);
   useEffect(() => { setAccepted(null); acceptedOwner.current = null; }, [session.ownerKey]);
 
+  const manual = config.data?.manualCheckout === true && !paymentRecovery.data?.payment;
+  const legacyOnly = config.data?.manualCheckout === true && !manual;
   const recoveredDelivery = paymentRecovery.data?.delivery;
   const appliedCode = discount?.ownerScope === ownerScope ? discount.code : paymentRecovery.data?.discountCode || '';
   const delivery = !engravingOnly && (deliveryDraft !== undefined ? deliveryDraft
     : recoveredDelivery && { method: recoveredDelivery.method, date: recoveredDelivery.date }) || null;
   const quoteInput = { checkoutKey, paymentMethod, ...(delivery ? { delivery } : {}), ...(customer.governorate ? { governorate: customer.governorate } : {}) };
-  const quoteContextFor = owner => hashKey([owner, paymentMethod, customer.governorate, delivery, cart.items, cart.subtotalPiastres, cart.quantity, config.data?.shippingStatus]);
+  const quoteContextFor = owner => hashKey([owner, paymentMethod, customer.governorate, delivery, cart.items, cart.subtotalPiastres, cart.quantity, config.data?.shippingStatus, manual]);
   const quoteContext = quoteContextFor(ownerScope);
   const quoteScope = hashKey([quoteContext, appliedCode]);
   useEffect(() => {
@@ -145,6 +156,7 @@ export default function CheckoutPage() {
     && !uncertain && cart.items.length > 0;
   const quote = useQuery({ queryKey: privateQueryKey(session.ownerKey, 'checkout-quote', checkoutOwner, checkoutKey, quoteScope), queryFn: ({ signal }) => {
     submissionKey.current = checkoutKey;
+    if (manual) return commercePost('/checkout/preview', { ...quoteInput, ...(appliedCode ? { discountCode: appliedCode } : {}) }, { signal });
     const observed = Math.max(paymentRecovery.data?.quoteSequence || 0, observedQuote.current?.ownerScope === ownerScope ? observedQuote.current.sequence : 0);
     const expected = expectedQuote.current?.scope === quoteScope ? expectedQuote.current.sequence : undefined;
     return commercePost('/checkout/quote', { ...quoteInput, ...(appliedCode ? { discountCode: appliedCode } : {}),
@@ -174,11 +186,11 @@ export default function CheckoutPage() {
     return () => discountRequest.current?.abort();
   }, [quoteContext]);
   useEffect(() => {
-    if (!session.ready || !enabled || uncertain) return;
+    if (!session.ready || !enabled || uncertain || manual) return;
     const review = () => { if (document.visibilityState === 'visible') void checkPaymentStatus(); };
     window.addEventListener('focus', review);
     return () => window.removeEventListener('focus', review);
-  }, [session.ready, enabled, uncertain, checkPaymentStatus]);
+  }, [session.ready, enabled, uncertain, manual, checkPaymentStatus]);
   useEffect(() => {
     if (!session.ready || !enabled || typeof BroadcastChannel !== 'function') return;
     const channel = new BroadcastChannel(`tw-checkout:${checkoutKey}`);
@@ -186,7 +198,7 @@ export default function CheckoutPage() {
     channel.onmessage = ({ data }) => {
       if (Number.isSafeInteger(data?.sequence))
         setExternalQuote(current => current?.ownerScope === ownerScope && current.sequence >= data.sequence ? current : { ownerScope, sequence: data.sequence });
-      if (data?.cancelled === true) void checkPaymentStatus();
+      if (data?.cancelled === true || data?.submitted === true) void checkPaymentStatus();
     };
     return () => { paymentChannel.current = null; channel.close(); };
   }, [session.ready, enabled, checkoutKey, ownerScope, checkPaymentStatus]);
@@ -233,8 +245,8 @@ export default function CheckoutPage() {
     const current = () => !controller.signal.aborted && discountRequest.current === controller && currentContext.current === quoteContext && generation === authGeneration();
     setDiscountResult({ context: quoteContext, pending: true });
     try {
-      const base = verifiedQuote && { fingerprint: verifiedQuote.fingerprint, quoteSequence: verifiedQuote.quoteSequence, ...(appliedCode ? { discountCode: appliedCode } : {}) };
-      const candidate = await commercePost('/checkout/discount-candidate', { ...quoteInput, discountCode: discountCode.trim(),
+      const base = verifiedQuote && { fingerprint: verifiedQuote.fingerprint, quoteSequence: verifiedQuote.quoteSequence ?? 0, ...(appliedCode ? { discountCode: appliedCode } : {}) };
+      const candidate = await commercePost('/checkout/discount-candidate', { ...quoteInput, discountCode: discountCode.trim(), ...(manual ? { manualPreview: true } : {}),
         ...(base ? { base } : {}) }, { signal: controller.signal });
       if (!current()) return;
       if (candidate.checkoutKey !== checkoutKey) throw new Error('Could not verify the discount response.');
@@ -312,11 +324,12 @@ export default function CheckoutPage() {
     const verified = submissionContext.current;
     if (!verified || verified.expiresAt && Date.parse(verified.expiresAt) <= Date.now())
       throw Error('Check your current order total before continuing.');
-    if (paymentMethod === 'instapay') {
+    let proof;
+    if (paymentMethod === 'instapay' && (!manual || verified.totals.totalPiastres > 0)) {
       if (!checkoutPayment?.ready) throw new Error('Enter the sender name and choose your transaction screenshot.');
       const generation = authGeneration();
       setUploadStatus('Saving your payment evidence securely...');
-      await checkoutPayment.ensureProof?.();
+      proof = await checkoutPayment.ensureProof?.(setUploadStatus);
       assertAuthGeneration(generation);
     }
     if (submissionContext.current !== verified) throw Error('Your checkout changed. Check the current total before placing your order.');
@@ -324,11 +337,16 @@ export default function CheckoutPage() {
     submissionKey.current ||= checkoutSession(checkoutOwner).key;
     setUploadStatus('Submitting your order securely…');
     requestSnapshot.current = { checkoutKey: submissionKey.current, customer: { ...customer }, paymentMethod, ...(delivery ? { delivery } : {}), ...(appliedCode ? { discountCode: appliedCode } : {}),
-      ...(pendingExtras.length && pendingConfirmed ? { pendingExtrasAcknowledgedFingerprint: pendingExtrasConsent.fingerprint } : {}) };
+      ...(manual ? { manualCheckout: { fingerprint: verified.fingerprint, ...(proof ? { senderName: proof.senderName } : {}) },
+        ...(proof ? { paymentProofId: proof.id } : {}) } : {}),
+      ...(pendingExtras.length && pendingConfirmed ? { pendingExtrasAcknowledgedFingerprint: manual ? verified.fingerprint : pendingExtrasConsent.fingerprint } : {}) };
     markCheckoutPending(checkoutOwner);
     return commercePost('/orders', requestSnapshot.current);
   }, onSuccess: confirmed, onError: (error) => {
-    const reviewable = !checkoutPayment?.reference && ['CHECKOUT_QUOTE_REQUIRED', 'CHECKOUT_CHANGED', 'DELIVERY_DATE_UNAVAILABLE', 'DELIVERY_DESTINATION_UNAVAILABLE', 'ADD_ON_STOCK_EXCEEDED', 'ADD_ON_PRICE_CHANGED', 'ORDER_INVENTORY_LIMIT', 'PENDING_EXTRA_ACKNOWLEDGEMENT_REQUIRED', 'PRODUCT_UNAVAILABLE', 'INSUFFICIENT_STOCK', 'QUOTATION_REQUIRED', 'ENGRAVING_REVIEW_REQUIRED', 'ENGRAVING_TYPE_UNAVAILABLE', 'ENGRAVING_CHANGED', 'ENGRAVING_MIXED_CHECKOUT', 'ENGRAVING_DISABLED', 'INVALID_UPLOAD_REFERENCES'].includes(error.response?.data?.error?.code);
+    const errorCode = error.response?.data?.error?.code;
+    const invalidManualProof = manual && errorCode === 'INVALID_PAYMENT_PROOF';
+    if (invalidManualProof) setFieldError('Choose your existing transaction screenshot again. If you already transferred, do not send another payment.');
+    const reviewable = !checkoutPayment?.reference && (invalidManualProof || ['CHECKOUT_QUOTE_REQUIRED', 'CHECKOUT_CHANGED', 'DELIVERY_DATE_UNAVAILABLE', 'DELIVERY_DESTINATION_UNAVAILABLE', 'ADD_ON_STOCK_EXCEEDED', 'ADD_ON_PRICE_CHANGED', 'ORDER_INVENTORY_LIMIT', 'PENDING_EXTRA_ACKNOWLEDGEMENT_REQUIRED', 'PRODUCT_UNAVAILABLE', 'INSUFFICIENT_STOCK', 'QUOTATION_REQUIRED', 'ENGRAVING_REVIEW_REQUIRED', 'ENGRAVING_TYPE_UNAVAILABLE', 'ENGRAVING_CHANGED', 'ENGRAVING_MIXED_CHECKOUT', 'ENGRAVING_DISABLED', 'INVALID_UPLOAD_REFERENCES'].includes(errorCode));
     if (reviewable) { markCheckoutRejected(checkoutOwner); requestSnapshot.current = null; setUncertainOwner(null); void refresh().catch(() => {}); void quote.refetch(); }
     else if (requestSnapshot.current && (!error.response || error.response.status >= 500 || error.response.status === 409)) setUncertainOwner(checkoutOwner);
     else if (requestSnapshot.current) { markCheckoutRejected(checkoutOwner); requestSnapshot.current = null; }
@@ -336,7 +354,7 @@ export default function CheckoutPage() {
   }, onSettled: () => { placing.current = false; setUploadStatus(''); } });
   function change(event) { setCustomer((previous) => ({ ...previous, [event.target.name]: event.target.value })); }
   const pendingExtras = cart.items.flatMap(item => (item.addOnItems || []).filter(extra => extra.priceState === 'pending'));
-  const pendingConfirmed = !pendingExtras.length || Boolean(verifiedQuote?.fingerprint && pendingExtrasConsent?.fingerprint === verifiedQuote.fingerprint && pendingExtrasConsent.scope === quoteScope);
+  const pendingConfirmed = manual || !pendingExtras.length || Boolean(verifiedQuote?.fingerprint && pendingExtrasConsent?.fingerprint === verifiedQuote.fingerprint && pendingExtrasConsent.scope === quoteScope);
   const canConfirmPending = quoteReady && !pendingConfirmed && !uncertain && !restarting && !submit.isPending;
   const requiresTransfer = paymentMethod === 'instapay' && verifiedQuote?.totals.totalPiastres > 0;
   function place(event) {
@@ -346,6 +364,7 @@ export default function CheckoutPage() {
     // stale quote while an owner-scoped private cart addition is unresolved.
     if (preparing) { setFieldError('Your custom item is still being prepared. Resolve it in your cart before placing an order.'); return; }
     if (!quoteReady || uncertain || restarting) { setFieldError('Your current order total is not verified. Check the updated total before placing your order.'); return; }
+    if (paymentMethod === 'cod' && (legacyOnly || manual && checkoutPayment?.evidenceSelected)) { setFieldError('Review your earlier transfer before placing a cash order.'); return; }
     if (!pendingConfirmed) { setFieldError('Acknowledge the additional prices for this order.'); return; }
     if (paymentMethod === 'instapay' && !readyPayment) { setFieldError('Confirm your current InstaPay transfer details and payment evidence before placing your order.'); return; }
     const errors = nativeFieldErrors(event.currentTarget);
@@ -374,18 +393,18 @@ export default function CheckoutPage() {
       </div><p className="commerce-delivery-policy">{engravingOnly ? 'Item handoff and return arrangements are confirmed separately with the store.' : Number.isSafeInteger(totals?.shippingPiastres) ? 'Delivery is included in the confirmed order total.' : 'Delivery fees will be confirmed with you on WhatsApp after ordering.'}</p>
       {!engravingOnly && <DeliveryPreference hasDestination={Boolean(customer.governorate)} choices={choices} value={delivery} onChange={setDeliveryDraft} disabled={!customer.governorate || quote.isFetching} loading={Boolean(customer.governorate && quote.isFetching)}/>}
       <fieldset className="commerce-payment"><legend>Payment</legend><label><input type="radio" name="payment" value="cod" disabled={submit.isPending} checked={paymentMethod === 'cod'} onChange={() => { methodChosen.current = true; setPaymentMethod('cod'); }} />{engravingOnly ? 'COD on agreed return / handoff' : 'Cash on Delivery'}</label><label><input type="radio" name="payment" value="instapay" checked={paymentMethod === 'instapay'} onChange={() => { methodChosen.current = true; setPaymentMethod('instapay'); }} />InstaPay</label>
-        {pendingExtras.length > 0 && <div className="checkout-pending-charges">
-          {quoteReady && <p className="checkout-pay-now"><span>{requiresTransfer ? 'Pay now' : paymentMethod === 'cod' ? 'Confirmed amount for delivery' : 'Confirmed amount'}</span><strong>{money(verifiedQuote.totals.totalPiastres)}</strong></p>}
-          <p>We&apos;ll confirm extra prices and any unpriced delivery on WhatsApp. You can pay the agreed balance on delivery.</p>
+        {(pendingExtras.length > 0 || manual && !engravingOnly) && <div className="checkout-pending-charges">
+          {!manual && quoteReady && <p className="checkout-pay-now"><span>{requiresTransfer ? 'Pay now' : paymentMethod === 'cod' ? 'Confirmed amount for delivery' : 'Confirmed amount'}</span><strong>{money(verifiedQuote.totals.totalPiastres)}</strong></p>}
+          <p>We&apos;ll confirm remaining charges on WhatsApp. Pay the agreed balance on delivery. By placing your order, you acknowledge these charges are pending.</p>
           {canConfirmPending && <button type="button" className="button button-secondary" onClick={() => setPendingExtrasConsent({ fingerprint: verifiedQuote.fingerprint, scope: quoteScope })}>
             {requiresTransfer ? 'Confirm & view transfer details' : 'Confirm pending charges'}
           </button>}
         </div>}
-        <div hidden={paymentMethod !== 'instapay'}><CheckoutInstaPay onCheckStatus={checkPaymentStatus} onReloadQuote={reloadCheckoutQuote} recovery={paymentRecovery.data} onRestart={restartCheckout} active={paymentMethod === 'instapay'} key={`${session.ownerKey}:${checkoutKey}`} owner={session.ownerKey} checkoutOwner={checkoutOwner} checkoutKey={checkoutKey} governorate={customer.governorate} delivery={delivery} discountCode={appliedCode} quote={quote} candidateTotal={result?.candidate?.totals.totalPiastres} scope={quoteScope} verifiedQuote={quoteExpired ? null : verifiedQuote} onChange={setCheckoutPayment} suspended={Boolean(!pendingConfirmed || result?.pending || result?.needsReview || sequenceStale || paymentRecovery.isFetching)} awaitingConfirmation={canConfirmPending} disabled={submit.isPending || uncertain || restarting} bindFingerprint={config.data.discountCandidateValidation === true}
-          pendingExtrasAcknowledgedFingerprint={pendingExtras.length && pendingConfirmed ? pendingExtrasConsent.fingerprint : undefined}/></div>
+        {manual ? <ManualInstaPay key={checkoutKey} checkoutKey={checkoutKey} quote={quoteReady && customer.governorate ? verifiedQuote : null} scope={quoteScope} destination={verifiedQuote?.destination} active={paymentMethod === 'instapay'} disabled={submit.isPending || uncertain} onChange={setCheckoutPayment}/> : <div hidden={paymentMethod !== 'instapay' && !legacyOnly}><CheckoutInstaPay legacyOnly={legacyOnly} onCheckStatus={checkPaymentStatus} onReloadQuote={reloadCheckoutQuote} recovery={paymentRecovery.data} onRestart={restartCheckout} active={paymentMethod === 'instapay'} key={`${session.ownerKey}:${checkoutKey}`} owner={session.ownerKey} checkoutOwner={checkoutOwner} checkoutKey={checkoutKey} governorate={customer.governorate} delivery={delivery} discountCode={appliedCode} quote={quote} candidateTotal={result?.candidate?.totals.totalPiastres} scope={quoteScope} verifiedQuote={quoteExpired ? null : verifiedQuote} onChange={setCheckoutPayment} suspended={Boolean(!pendingConfirmed || result?.pending || result?.needsReview || sequenceStale || paymentRecovery.isFetching)} awaitingConfirmation={canConfirmPending} disabled={submit.isPending || uncertain || restarting} bindFingerprint={config.data.discountCandidateValidation === true}
+          pendingExtrasAcknowledgedFingerprint={pendingExtras.length && pendingConfirmed ? pendingExtrasConsent.fingerprint : undefined}/></div>}
       </fieldset></fieldset></section>
       <aside className="commerce-summary"><h2>Your Order</h2>{cart.items.map(item => <CheckoutLine key={`${session.ownerKey}:${item.id}`} item={item} owner={session.ownerKey}/>)}
-        {pendingExtras.length > 0 && <details className="checkout-pending-items"><summary>Extras awaiting price confirmation</summary><dl>{pendingExtras.map((extra, index) => <div key={index}>
+        {pendingExtras.length > 0 && <details className="checkout-pending-items"><summary>Extras awaiting price confirmation<ChevronDown size={18} aria-hidden="true"/></summary><dl>{pendingExtras.map((extra, index) => <div key={index}>
           <dt>{extra.name}{extra.variantLabel && ' · ' + extra.variantLabel} × {extra.quantity}</dt><dd>Price to be confirmed</dd>
         </div>)}</dl></details>}
         {!engravingOnly && <CheckoutDiscount id={`${prefix}-discount`} draft={discountCode} change={changeDiscountDraft} apply={applyDiscount}
@@ -400,8 +419,8 @@ export default function CheckoutPage() {
         {result?.needsReview && <button type="button" className="button button-secondary" disabled={!quoteEnabled || quote.isFetching} onClick={refreshVerifiedQuote}>Check order total</button>}
         {sequenceStale && !needsPaymentRecovery && <p role="alert">A newer checkout choice is saved. Check the current total before continuing.</p>}
         {quoteExpired && <p role="status">Your quote expired. Refresh the total before continuing.</p>}
-        {(!needsPaymentRecovery && (sequenceStale || quoteExpired || quote.error && paymentMethod === 'cod')) && <button type="button" className="button button-secondary" disabled={!quoteEnabled || quote.isFetching || paymentRecovery.isFetching} onClick={reloadCheckoutQuote}>Refresh order total</button>}
-        {quote.error && (paymentMethod !== 'instapay' || quoteError?.code?.startsWith('DELIVERY_')) && <p className="form-error" role="alert">{commerceError(quote.error)}</p>}
+        {(!needsPaymentRecovery && (sequenceStale || quoteExpired || quote.error && (manual || paymentMethod === 'cod'))) && <button type="button" className="button button-secondary" disabled={!quoteEnabled || quote.isFetching || paymentRecovery.isFetching} onClick={reloadCheckoutQuote}>Refresh order total</button>}
+        {quote.error && (manual || paymentMethod !== 'instapay' || quoteError?.code?.startsWith('DELIVERY_')) && <p className="form-error" role="alert">{commerceError(quote.error)}</p>}
         {summaryTotals && <div role="status"><dl>{summaryRows?.map(row => <div key={row.id}><dt>{row.label}</dt><dd>{money(row.amountPiastres)}</dd></div>)}
           {summaryTotals.discountPiastres > 0 && <div><dt>Discount</dt><dd>-{money(summaryTotals.discountPiastres)}</dd></div>}
           <div><dt>Delivery</dt><dd>{Number.isSafeInteger(summaryTotals.shippingPiastres) ? money(summaryTotals.shippingPiastres) : 'Confirmed later'}</dd></div>
@@ -410,7 +429,7 @@ export default function CheckoutPage() {
         </dl>{!quoteReady && !quote.isFetching && <p>Check the current total before paying or placing an order.</p>}</div>}
         {(fieldError || submit.error) && <p className="form-error" role="alert">{fieldError || commerceError(submit.error)}</p>}
         {submit.isPending && <div className="upload-progress"><LoadingSpinner label={uploadStatus || 'Placing your order...'}/></div>}
-        <button className="button button-primary" type="submit" disabled={!quoteReady || !pendingConfirmed || submit.isPending || paymentMethod === 'instapay' && !readyPayment || cart.items.some((item) => !item.valid)}>{submit.isPending ? 'Placing your order…' : 'Place Order'}</button>
+        <button className="button button-primary" type="submit" disabled={!quoteReady || !pendingConfirmed || submit.isPending || paymentMethod === 'cod' && (legacyOnly || manual && checkoutPayment?.evidenceSelected) || paymentMethod === 'instapay' && !readyPayment || cart.items.some((item) => !item.valid)}>{submit.isPending ? 'Placing your order…' : 'Place Order'}</button>
       </aside>
     </form>}
 

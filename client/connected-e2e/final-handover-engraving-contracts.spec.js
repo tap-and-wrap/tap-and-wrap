@@ -2,7 +2,7 @@ import { saveCartItem } from './cart-assertions.js';
 import { confirmedCartAdd, confirmedCartAddAndOpen } from './background-cart-assertions.js';
 import { mkdir } from 'node:fs/promises';
 import { test, expect, api, post, image, choose, open, words, review, cart } from './visual-engraving-fixture.js';
-const screenshotDir = '../local-data/production-fixes/connected-screenshots';
+const screenshotDir = '../local-data/v12.2/production-execution/disposable-screenshots';
 
 test('Gift Box photo uploads continue across navigation and render inside one confirmed cart item',async({page,context})=>{
   test.setTimeout(120000);let signs=0,adds=0;
@@ -62,28 +62,46 @@ test('standalone compact steps and original-color artwork remain usable at all h
   expect(spec.placement).toEqual({kind:'help'});expect(errors).toEqual([]);
 });
 
-test('guest checkout recovers lost proof and order acknowledgements using the same private records', async ({page,context,browser}) => {
+test('guest manual checkout retries the same order after a lost acknowledgement', async ({page,context,browser}) => {
   test.setTimeout(120000);await page.goto('/products/connected-catalog-batch3-1');
   await saveCartItem(page, () => page.getByRole('button',{name:'Add to Cart',exact:true}).first().click());
-  const proofRequests=[],orderRequests=[],signedProofs=[];let loseProof=true,loseOrder=true;
+  const preparedReferences=[],orderRequests=[],signedProofs=[];let loseOrder=true;
   page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/uploads/sign')&&request.postDataJSON()?.purpose==='payment_proof')signedProofs.push(request.postDataJSON());});
-  await page.route('**/commerce/checkout/payments/*/proof',async route=>{proofRequests.push(route.request().postDataJSON());const response=await route.fetch();expect(response.ok()).toBe(true);if(loseProof){loseProof=false;await route.abort('failed');}else await route.fulfill({response});});
+  page.on('request', request => {
+    if (request.method() === 'POST' && /\/checkout\/payments(?:\/|$)/.test(request.url())) preparedReferences.push(request.url());
+  });
   await page.route('**/commerce/orders',async route=>{if(route.request().method()!=='POST')return route.fallback();orderRequests.push(route.request().postDataJSON());const response=await route.fetch();expect(response.ok()).toBe(true);if(loseOrder){loseOrder=false;await route.abort('failed');}else await route.fulfill({response});});
-  await page.goto('/checkout');await details(page);await page.getByRole('radio',{name:/InstaPay/}).check();await expect(page.getByRole('button',{name:'View transfer details',exact:true})).toHaveCount(0);
+  await page.goto('/checkout');
+  await details(page);
+  await page.getByLabel('Delivery option').selectOption('tomorrow');
+  await page.getByRole('radio', { name: /InstaPay/ }).check();
+  await expect(page.getByRole('button', { name: 'Copy transfer destination' })).toBeVisible();
+  await page.getByRole('radio', { name: /Cash on Delivery/ }).check();
+  await expect(page.getByRole('button', { name: 'Copy transfer destination' })).toHaveCount(0);
+  await page.reload();
+  await details(page);
+  await page.getByLabel('Delivery option').selectOption('scheduled');
+  await expect(page.getByLabel('Requested date')).toBeVisible();
+  await page.getByRole('radio', { name: /InstaPay/ }).check();
   await expect(page.getByRole('button',{name:'Copy transfer destination'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Place Order',exact:true})).toBeDisabled();
-  await page.getByLabel('Transfer sender name *').fill('Synthetic Handover Sender');
-  await choose(page,/InstaPay: Choose screenshot/,await image(page,300,200));
+  await page.getByLabel('Transfer sender name', { exact: true }).fill('Synthetic Handover Sender');
+  await choose(page, /InstaPay: Choose screenshot/, { ...await image(page,300,200), name: 'synthetic-transfer.png' });
+  const preview = page.getByRole('img', { name: 'Selected transaction screenshot' });
+  await expect(preview).toBeVisible();
+  await expect.poll(() => preview.evaluate(img => img.naturalWidth)).toBe(300);
+  await expect(page.getByText('synthetic-transfer.png', { exact: true })).toBeVisible();
   await expect(page.getByRole('button',{name:'Place Order',exact:true})).toBeEnabled();
   for(const width of [320,390,768,1024,1440])await screenshot(page,'instapay-before-submit',width);
   await page.getByRole('button',{name:'Place Order',exact:true}).click();
   await page.getByRole('button',{name:'Retry same submission',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Thank you for your order!',exact:true})).toBeVisible();
-  expect(signedProofs).toHaveLength(1);expect(proofRequests).toHaveLength(1);expect(orderRequests).toHaveLength(2);expect(orderRequests[0]).toEqual(orderRequests[1]);
+  expect(signedProofs).toHaveLength(1);expect(preparedReferences).toHaveLength(0);expect(orderRequests).toHaveLength(2);expect(orderRequests[0]).toEqual(orderRequests[1]);
   const id=(await page.getByRole('main').getByRole('link',{name:'Track Order'}).getAttribute('href')).split('/').at(-1);
   await page.reload();await expect(page.getByRole('heading',{name:'Thank you for your order!',exact:true})).toBeVisible();
   const accepted=(await(await context.request.get(`${api}/commerce/orders/${id}`)).json()).data.order;
   expect(accepted.paymentState).toBe('awaiting_verification');expect(accepted.customer.email).toBe('');expect(accepted.customer.addressVersion).toBe('delivery-address-v3');
+  expect(accepted.delivery).toMatchObject({ method: 'scheduled', state: 'requested' });
   const outsider=await browser.newContext();try{expect((await outsider.request.get(`${api}/commerce/orders/${id}`)).status()).toBe(404);}finally{await outsider.close();}
   expect(JSON.stringify(await page.evaluate(()=>({...localStorage,...sessionStorage})))).not.toMatch(/Synthetic Handover|Synthetic Street|blob:|data:image|synthetic-private/);
   for(const width of [320,390,768,1024,1440])await screenshot(page,'receipt',width);
@@ -109,7 +127,7 @@ test('all five line families share safe InstaPay checkout; sticker details and m
   await confirmedCartAddAndOpen(page, () => page.getByRole('button',{name:'Add Your Gift to Cart',exact:true}).click());
   const gift=page.getByRole('article',{name:'Gift Box',exact:true});await gift.getByRole('button',{name:'View Design Details',exact:true}).click();await expect(gift.locator('dl').getByText('Photo prints',{exact:true})).toBeVisible();await expect(gift.locator('dl').getByText('A special day',{exact:true})).toBeVisible();await expect(gift.getByText(/Personal touches per box/)).toHaveCount(0);await expect(gift.locator('.sticker-proof-image')).toBeVisible();await expect(gift.locator('.cart-v2-photo').getByRole('img',{name:'Photo 1',exact:true})).toBeVisible();await expect(gift.locator('.private-photo-thumbnail')).toHaveCount(0);
   const mixed=await cart(context);expect(mixed.items).toHaveLength(5);expect(mixed.items.filter(item=>item.kind==='product')).toHaveLength(3);
-  await page.goto('/checkout');await details(page);await expect(page.getByRole('radio',{name:/Cash on Delivery/})).toBeChecked();await expect(page.getByRole('radio',{name:/InstaPay/})).toBeVisible();await page.getByRole('radio',{name:/InstaPay/}).check();await expect(page.getByRole('button',{name:'View transfer details',exact:true})).toHaveCount(0);await page.getByLabel('Transfer sender name *').fill('Synthetic Mixed Sender');await choose(page,/InstaPay: Choose screenshot/,await image(page,300,200));await expect(page.getByRole('button',{name:'Place Order',exact:true})).toBeEnabled();await page.getByRole('button',{name:'Place Order',exact:true}).click();await expect(page.getByRole('heading',{name:/Thank you for your order!/})).toBeVisible();
+  await page.goto('/checkout');await details(page);await expect(page.getByRole('radio',{name:/Cash on Delivery/})).toBeChecked();await expect(page.getByRole('radio',{name:/InstaPay/})).toBeVisible();await page.getByRole('radio',{name:/InstaPay/}).check();await expect(page.getByRole('button',{name:'View transfer details',exact:true})).toHaveCount(0);await page.getByLabel('Transfer sender name', { exact: true }).fill('Synthetic Mixed Sender');await choose(page,/InstaPay: Choose screenshot/,await image(page,300,200));await expect(page.getByRole('button',{name:'Place Order',exact:true})).toBeEnabled();await page.getByRole('button',{name:'Place Order',exact:true}).click();await expect(page.getByRole('heading',{name:/Thank you for your order!/})).toBeVisible();
   const id=(await page.getByRole('main').getByRole('link',{name:'Track Order'}).getAttribute('href')).split('/').at(-1),accepted=(await(await context.request.get(`${api}/commerce/orders/${id}`)).json()).data.order;
-  expect(accepted.lines).toHaveLength(5);expect(accepted.lines.find(line=>line.personalization?.gift_message==='For Nour')).toMatchObject({kind:'product',unitPricePiastres:35000});expect(accepted.lines.find(line=>line.kind==='gift_box_v2').giftBox.personalization.sticker.placement).toEqual(mixed.items.find(line=>line.kind==='gift_box_v2').giftBox.personalization.sticker.placement);expect(accepted.lines.find(line=>line.kind==='gift_box_v2').unitPricePiastres).toBe(mixed.items.find(line=>line.kind==='gift_box_v2').unitPricePiastres);expect(accepted.engravingPaymentPolicy).toBe('standalone-checkout-payment-v1');expect(accepted.paymentObligations.reduce((sum,group)=>sum+group.amountPiastres,0)).toBe(accepted.totals.totalPiastres);expect(accepted.engravingWorkflow.collectionAuthorized).toBe(false);
+  expect(accepted.paymentState).toBe('awaiting_verification');expect(accepted.checkoutPayment.reference).toBeUndefined();expect(accepted.lines).toHaveLength(5);expect(accepted.lines.find(line=>line.personalization?.gift_message==='For Nour')).toMatchObject({kind:'product',unitPricePiastres:35000});expect(accepted.lines.find(line=>line.kind==='gift_box_v2').giftBox.personalization.sticker.placement).toEqual(mixed.items.find(line=>line.kind==='gift_box_v2').giftBox.personalization.sticker.placement);expect(accepted.lines.find(line=>line.kind==='gift_box_v2').unitPricePiastres).toBe(mixed.items.find(line=>line.kind==='gift_box_v2').unitPricePiastres);expect(accepted.engravingPaymentPolicy).toBe('standalone-checkout-payment-v1');expect(accepted.paymentObligations.reduce((sum,group)=>sum+group.amountPiastres,0)).toBe(accepted.totals.totalPiastres);expect(accepted.engravingWorkflow.collectionAuthorized).toBe(false);
 });

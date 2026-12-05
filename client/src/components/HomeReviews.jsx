@@ -31,8 +31,9 @@ export default function HomeReviews({ statistic }) {
       const left = row.scrollLeft;
       const right = left + row.clientWidth;
       const first = Math.min(last, Math.floor((left + 2) / stride));
-      const final = Math.min(last, Math.max(first, Math.floor((right - row.children[0].offsetWidth + 2) / stride)));
-      setPosition({ first, last: final, atEnd: row.scrollWidth - right < 2 });
+      const atEnd = row.scrollWidth - right < 2;
+      const final = atEnd ? last : Math.min(last, Math.max(first, Math.floor((right - row.children[0].offsetWidth + 2) / stride)));
+      setPosition({ first, last: final, atEnd });
     }
     const observer = new ResizeObserver(syncPosition);
     observer.observe(row);
@@ -43,7 +44,8 @@ export default function HomeReviews({ statistic }) {
   function move(next) {
     const row = track.current;
     const index = Math.min(last, Math.max(0,next));
-    row.scrollTo({left:row.children[index].offsetLeft - row.children[0].offsetLeft, behavior:'instant'});
+    const left = index === last ? row.scrollWidth - row.clientWidth : row.children[index].offsetLeft - row.children[0].offsetLeft;
+    row.scrollTo({ left, behavior: 'instant' });
   }
   function handleKeys(event) {
     if (event.target !== event.currentTarget) return;
@@ -55,6 +57,7 @@ export default function HomeReviews({ statistic }) {
   return <section className="studio-section studio-reviews" aria-labelledby="home-reviews-heading">
     <h2 id="home-reviews-heading">What our customers say</h2>
     <BusinessRating statistic={statistic}/>
+    <div className="review-collection">
     <div className="studio-quotes" id={id} ref={track} tabIndex={0} role="region" aria-label="Customer testimonials"
       onKeyDown={handleKeys}>
       {ownerReviews.map(review => <TestimonialCard key={review.id} review={review} badgeTabStop={false}/>)}
@@ -63,6 +66,7 @@ export default function HomeReviews({ statistic }) {
       <button type="button" className="studio-carousel-arrow" aria-controls={id} disabled={position.first === 0} aria-label="Previous review" onClick={() => move(position.first - 1)}><ChevronLeft size={22} aria-hidden="true"/></button>
       <output className="storefront-sr-only" aria-live="polite" aria-atomic="true">{position.first === position.last ? `Review ${position.first + 1}` : `Reviews ${position.first + 1}–${position.last + 1}`} of {ownerReviews.length}</output>
       <button type="button" className="studio-carousel-arrow" aria-controls={id} disabled={position.atEnd} aria-label="Next review" onClick={() => move(position.first + 1)}><ChevronRight size={22} aria-hidden="true"/></button>
+    </div>
     </div>
     <div className="studio-cta"><Link className="button button-dark" to="/reviews">Read all reviews</Link></div>
   </section>;

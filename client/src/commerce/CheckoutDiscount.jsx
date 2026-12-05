@@ -48,7 +48,7 @@ export default function CheckoutDiscount({ id, draft, change, apply, remove, cod
       <button className="button button-secondary" type="button" disabled={!available || disabled || !draft.trim() || result?.pending}
         aria-label="Apply code" aria-busy={Boolean(result?.pending)} onClick={apply}>{result?.pending ? 'Checking…' : 'Apply'}</button>
     </div>
-    <details className="checkout-discount-help"><summary>What qualifies?</summary><p>The minimum and discount exclude custom Gift Boxes, engraving and Signature gift extras.</p></details>
+    <details className="checkout-discount-help"><summary>What qualifies?<ChevronDown size={18} aria-hidden="true"/></summary><p>The minimum and discount exclude custom Gift Boxes, engraving and Signature gift extras.</p></details>
     {!available && <p>Discount checks are temporarily unavailable. You can continue with checkout.</p>}
     </details>
     {rejection?.code === 'DISCOUNT_ACCOUNT_REQUIRED'
