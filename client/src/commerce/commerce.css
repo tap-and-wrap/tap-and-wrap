@@ -284,7 +284,22 @@
 .checkout-discount-chip{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 12px;background:var(--tw-blush);font-size:.875rem;overflow-wrap:anywhere}
 .checkout-discount-chip button{margin-inline-start:auto;min-height:32px}
 .checkout-pending-items>summary,.cart-extras summary{padding-block:8px}
-.cart-extras summary span{margin-inline-start:6px;text-decoration:underline;text-underline-offset:3px}
+
+:is(.purchased-extras,.checkout-pending-items,.checkout-discount-editor,.checkout-discount-help,.commerce-gift-order-disclosure)>summary {
+  display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;
+  padding:8px 12px;border:1px solid var(--tw-border);border-radius:12px;background:var(--tw-sand);
+  list-style:none;text-decoration:none;
+}
+:is(.purchased-extras,.checkout-pending-items,.checkout-discount-editor,.checkout-discount-help,.commerce-gift-order-disclosure)>summary::-webkit-details-marker{display:none}
+:is(.purchased-extras,.checkout-pending-items,.checkout-discount-editor,.checkout-discount-help,.commerce-gift-order-disclosure)>summary svg{flex:none}
+:is(.purchased-extras,.checkout-pending-items,.checkout-discount-editor,.checkout-discount-help,.commerce-gift-order-disclosure)[open]>summary svg{transform:rotate(180deg)}
+:is(.purchased-extras,.checkout-pending-items,.checkout-discount-editor,.checkout-discount-help,.commerce-gift-order-disclosure)>summary:focus-visible{outline-offset:3px}
+:is(.cart-v2-line,.commerce-summary,.checkout-instapay) .commerce-link-button {
+  padding:6px 12px;min-height:44px;border:1px solid var(--tw-border);border-radius:20px;text-decoration:none;
+}
+.checkout-proof-preview{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:12px}
+.checkout-proof-preview img{max-width:min(100%,200px);max-height:180px;object-fit:contain;border-radius:8px}
+
 .cart-extras .purchased-extras{margin-block:0 4px}
 .cart-extras details[open] .cart-extras-view,.cart-extras details:not([open]) .cart-extras-hide{display:none}
 .cart-extras small{color:var(--tw-secondary)}
@@ -312,3 +327,9 @@
 .tracking-items li,.tracking-result dl>div{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid var(--tw-border);padding:12px 0;overflow-wrap:anywhere}
 .tracking-result dd{margin:0;text-align:right}
 @media(max-width:760px){.order-progress{grid-template-columns:1fr;gap:0}.order-progress li{position:relative;padding-bottom:18px;align-items:center}.order-progress li:not(:last-child):before{content:'';position:absolute;left:14px;top:29px;height:calc(100% - 29px);width:1px;background:var(--tw-border)}.order-progress small{display:inline;margin-left:10px}.order-detail-header{flex-direction:column}.order-status-chips{max-width:100%;justify-content:flex-start}.tracking-result .order-progress{padding-bottom:0}}
+
+.commerce-gift-order-disclosure>summary::after{
+  content:'';width:8px;height:8px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;
+  flex:none;transform:rotate(45deg);margin-inline-end:4px;
+}
+.commerce-gift-order-disclosure[open]>summary::after{transform:rotate(225deg)}

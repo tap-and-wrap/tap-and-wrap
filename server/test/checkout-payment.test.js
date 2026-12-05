@@ -12,8 +12,8 @@ import { CheckoutIntent } from '../src/models/CheckoutIntent.js';
 import { Upload } from '../src/models/Upload.js';
 import { Order } from '../src/models/Order.js';
 import { OrderSettlement } from '../src/models/OrderSettlement.js';
-import { addCartItem } from '../src/commerce/cart.js';
-import { prepareCheckout, validateCheckoutDiscount, placeOrder, findOwnedCheckoutSubmission } from '../src/commerce/orders.js';
+import { addCartItem, readCart, removeCartItem, updateCartQuantity } from '../src/commerce/cart.js';
+import { prepareCheckout, previewManualCheckout, validateCheckoutDiscount, placeOrder, findOwnedCheckoutSubmission } from '../src/commerce/orders.js';
 import { prepareCheckoutPayment, submitCheckoutPaymentProof, ownedCheckoutPayment, cancelCheckoutPayment, presentCheckoutPayment } from '../src/commerce/checkout-payment.js';
 import { approvedInstaPayDestination } from '../src/commerce/order-presentation.js';
 import { signUpload, completeUpload, openPrivateUpload } from '../src/commerce/uploads.js';
@@ -39,7 +39,7 @@ beforeEach(async()=>{
  await addCartItem(owner,{productId:String(product._id),quantity:1});
 });
 async function prepared(overrides={}){const input={checkoutKey:randomUUID(),paymentMethod:'instapay',governorate:'cairo',...overrides},quote=await prepareCheckout(owner,input);const payment=await prepareCheckoutPayment(owner,input.checkoutKey,quote.fingerprint,quote.paymentGroups);return {...input,quote,payment};}
-async function proof(value,who=owner){const signed=await signUpload(who,{purpose:'payment_proof',checkoutKey:value.checkoutKey,mimeType:'image/png',sizeBytes:png.length});const row=await Upload.findById(signed.upload.id).select('+temporaryKey');storage.put(row.temporaryKey,png);await completeUpload(row._id,who);return String(row._id);}
+async function proof(value,who=owner){const signed=await signUpload(who,{purpose:'payment_proof',checkoutKey:value.checkoutKey,...(value.manualPaymentFingerprint ? {manualPaymentFingerprint:value.manualPaymentFingerprint} : {}),mimeType:'image/png',sizeBytes:png.length});const row=await Upload.findById(signed.upload.id).select('+temporaryKey');storage.put(row.temporaryKey,png);await completeUpload(row._id,who);return String(row._id);}
 const request=value=>({checkoutKey:value.checkoutKey,paymentMethod:value.paymentMethod,customer,...(value.discountCode?{discountCode:value.discountCode}:{})});
 
 test('candidate checks are read-only across minimum boundaries and preserve the exact owned base', async () => {
@@ -225,7 +225,10 @@ test('failed acceptance rolls back stock and proof binding; the same reference r
  assert.equal((await Upload.findById(id)).state,'retained');assert.equal(await Order.countDocuments(),0);
  const accepted=await placeOrder(owner,request(value));assert.equal(accepted.paymentState,'awaiting_verification');
 });
-for(const discounted of [false,true])test(`mixed checkout allocations reconcile one actual transfer once, discounted=${discounted}`,async()=>{
+for (const mode of ['mixed', 'discounted mixed', 'standalone']) test(`manual ${mode} engraving verifies one actual transfer`, async () => {
+ const discounted = mode === 'discounted mixed';
+ const standalone = mode === 'standalone';
+ if (standalone) await removeCartItem(owner, (await readCart(owner)).items[0].id);
  const groups=initialPaymentGroups([{kind:'product',lineTotalPiastres:12000},{kind:'engraving_service_v2',lineTotalPiastres:10000}],{totalPiastres:20000},'instapay',UPFRONT_ENGRAVING_POLICY);
  assert.deepEqual(groups.map(group=>group.amountPiastres),[10000,10000]);
  const actor={_id:new mongoose.Types.ObjectId(),role:'admin'};
@@ -236,9 +239,13 @@ for(const discounted of [false,true])test(`mixed checkout allocations reconcile 
  const spec={contractVersion:'engraving-spec-v2',itemKey,typeId:INITIAL_ENGRAVING_TYPES[0].typeId,configurationVersion:config.version,description:'',placement:{kind:'help'},surfacePhotoUploadId:surface,itemPhotoUploadIds:[],design:{version:'visual-engraving-v1',surface:{assetId:surface,aspectRatio:1},layers:[{id:'text',type:'text',text:'Fixture',fontId:FONT_REGISTRY.find(font=>font.language==='en').id,color:'black',x:.5,y:.5,width:.3,aspectRatio:3,rotation:120}]},specialRequests:''};
  await addCartItem(owner,{kind:'engraving_service_v2',operationKey:randomUUID(),quantity:1,specification:spec,reviewFingerprint:(await engravingQuote(spec,owner)).reviewFingerprint});
  if(discounted)await DiscountCode.create({code:'ISOLATED',name:'Isolated full merchandise discount',active:true,kind:'percentage',value:10000});
- const value=await prepared(discounted?{discountCode:'ISOLATED'}:{}),id=await proof(value);await submitCheckoutPaymentProof(owner,value.checkoutKey,{uploadId:id,senderName:'Fixture Sender'});const accepted=await placeOrder(owner,request(value));
- assert.equal(accepted.checkoutPayment.amountPiastres,discounted?10000:22000);assert.equal(accepted.lines.find(line=>line.kind==='engraving_service_v2').engraving.layers[0].rotation,120);
- const operation={action:'collection',revision:0,scope:'checkout',method:'instapay',amountPiastres:discounted?10000:22000,reference:'ISOLATED-TRANSFER-1',operationKey:randomUUID(),reconciled:true,reason:'Isolated receiving account reconciliation'};
+ const value = { checkoutKey: randomUUID(), paymentMethod: 'instapay', governorate: 'cairo', ...(discounted ? { discountCode: 'ISOLATED' } : {}) };
+ const quote = await previewManualCheckout(owner, value);
+ const id = await proof({ ...value, manualPaymentFingerprint: quote.fingerprint });
+ const accepted = await placeOrder(owner, { ...request(value), paymentProofId: id,
+   manualCheckout: { fingerprint: quote.fingerprint, senderName: 'Fixture Sender' } });
+ assert.equal(accepted.checkoutPayment.amountPiastres,discounted||standalone?10000:22000);assert.equal(accepted.lines.find(line=>line.kind==='engraving_service_v2').engraving.layers[0].rotation,120);
+ const operation={action:'collection',revision:0,scope:'checkout',method:'instapay',amountPiastres:discounted||standalone?10000:22000,reference:'ISOLATED-TRANSFER-1',operationKey:randomUUID(),reconciled:true,reason:'Isolated receiving account reconciliation'};
  const result=await mutateOrderAccounting(accepted.id,null,operation,actor);assert.equal(result.paymentState,'paid');
  await mutateOrderAccounting(accepted.id,null,operation,actor);assert.equal(await OrderSettlement.countDocuments(),1);
  const entries=await OrderSettlement.find({orderId:accepted.id}).lean(),row=await Order.findById(accepted.id).lean();assert.equal(accountingSummary(row,entries).outstandingPiastres,0);
@@ -373,4 +380,103 @@ for(const member of [false,true])test(`changed 280 to 2410 requires explicit can
  await DiscountCode.create({code:'RESTART',name:'Isolated changed discount',active:true,kind:'percentage',value:1000});
  await assert.rejects(prepareCheckout(who,{...next,discountCode:'RESTART'}),e=>e.code==='CHECKOUT_PAYMENT_CHANGED');
  assert.equal((await ownedCheckoutPayment(who,next.checkoutKey)).payment.reference,fresh.reference);assert.equal(await Order.countDocuments(),0);assert.equal(await OrderSettlement.countDocuments(),0);
+});
+
+for (const member of [false, true]) test(`cancelled legacy references do not block manual checkout for member=${member}`, async () => {
+ const userId = member ? new mongoose.Types.ObjectId() : undefined;
+ const checkoutOwner = userId ? `user:${userId}` : owner;
+ if (member) await addCartItem(checkoutOwner, { productId: String(product._id), quantity: 1 });
+ const line = (await readCart(checkoutOwner)).items[0];
+ await DiscountCode.create({ code: 'LEGACYTEN', name: 'Fixture cart change', active: true, kind: 'percentage', value: 1000 });
+ for (let index = 0; index < 10; index++) {
+   await updateCartQuantity(checkoutOwner, line.id, 1 + index % 2);
+   const value = { checkoutKey: randomUUID(), paymentMethod: 'instapay', governorate: 'cairo', ...(index % 2 ? { discountCode: 'LEGACYTEN' } : {}) };
+   const quote = await prepareCheckout(checkoutOwner, value, userId);
+   await prepareCheckoutPayment(checkoutOwner, value.checkoutKey, quote.fingerprint, quote.paymentGroups);
+   await cancelCheckoutPayment(checkoutOwner, value.checkoutKey);
+ }
+ const legacy = { checkoutKey: randomUUID(), paymentMethod: 'instapay', governorate: 'cairo' };
+ const legacyQuote = await prepareCheckout(checkoutOwner, legacy, userId);
+ await assert.rejects(prepareCheckoutPayment(checkoutOwner, legacy.checkoutKey, legacyQuote.fingerprint, legacyQuote.paymentGroups), error => error.code === 'CHECKOUT_REFERENCE_LIMIT');
+ assert.equal(await CheckoutIntent.countDocuments({ owner: checkoutOwner, state: 'open', 'payment.reference': { $exists: true } }), 10);
+ const input = { ...legacy, checkoutKey: randomUUID() };
+ const initialCount = await CheckoutIntent.countDocuments();
+ for (let index = 0; index < 14; index++) {
+   const quantity = 1 + index % 3;
+   const discountCode = index % 2 ? 'LEGACYTEN' : undefined;
+   await updateCartQuantity(checkoutOwner, line.id, quantity);
+   const quote = await previewManualCheckout(checkoutOwner, { ...input, discountCode });
+   assert.equal(quote.totals.totalPiastres, quantity * (discountCode ? 10800 : 12000));
+ }
+ assert.equal(await CheckoutIntent.countDocuments(), initialCount);
+ assert.equal(await Order.countDocuments(), 0);
+ await updateCartQuantity(checkoutOwner, line.id, 1);
+ await Product.updateOne({ _id: product._id }, { $set: { pricePiastres: 25000 } });
+ const quote = await previewManualCheckout(checkoutOwner, input);
+ const signed = await signUpload(checkoutOwner, { purpose: 'payment_proof', checkoutKey: input.checkoutKey,
+   manualPaymentFingerprint: quote.fingerprint, mimeType: 'image/png', sizeBytes: png.length });
+ const row = await Upload.findById(signed.upload.id).select('+temporaryKey');
+ storage.put(row.temporaryKey, png);
+ await assert.rejects(completeUpload(row._id, other));
+ await completeUpload(row._id, checkoutOwner);
+ const submission = { ...request(input), paymentProofId: String(row._id), manualCheckout: {
+   fingerprint: quote.fingerprint, senderName: 'Fixture Sender',
+ } };
+ await Product.updateOne({ _id: product._id }, { $set: { pricePiastres: 26000 } });
+ await assert.rejects(placeOrder(checkoutOwner, submission), error => error.code === 'CHECKOUT_CHANGED');
+ const changed = await previewManualCheckout(checkoutOwner, input);
+ await assert.rejects(placeOrder(checkoutOwner, { ...submission, manualCheckout: { ...submission.manualCheckout, fingerprint: changed.fingerprint } }),
+   error => error.code === 'INVALID_PAYMENT_PROOF');
+ await Product.updateOne({ _id: product._id }, { $set: { pricePiastres: 25000 } });
+ const crossKey = { ...input, checkoutKey: randomUUID() };
+ const crossKeyQuote = await previewManualCheckout(checkoutOwner, crossKey, userId);
+ await assert.rejects(placeOrder(checkoutOwner, { ...submission, checkoutKey: crossKey.checkoutKey,
+   manualCheckout: { ...submission.manualCheckout, fingerprint: crossKeyQuote.fingerprint } }, userId),
+   error => error.code === 'INVALID_PAYMENT_PROOF');
+ await addCartItem(other, { productId: String(product._id), quantity: 1 });
+ const otherQuote = await previewManualCheckout(other, input);
+ await assert.rejects(placeOrder(other, { ...submission,
+   manualCheckout: { ...submission.manualCheckout, fingerprint: otherQuote.fingerprint } }),
+   error => error.code === 'INVALID_PAYMENT_PROOF');
+ const [placed, concurrent] = await Promise.all([
+   placeOrder(checkoutOwner, submission, userId),
+   placeOrder(checkoutOwner, submission, userId),
+ ]);
+ assert.equal(concurrent.id, placed.id);
+ assert.equal((await placeOrder(checkoutOwner, submission)).id, placed.id);
+ const saved = await Order.findById(placed.id).lean();
+ assert.equal(saved.paymentState, 'awaiting_verification');
+ assert.equal(saved.checkoutPayment.reference, undefined);
+ assert.equal(saved.checkoutPayment.amountPiastres, 25000);
+ assert.equal(saved.proofHistory.length, 1);
+ assert.equal(String(saved.proofHistory[0].uploadId), String(row._id));
+ assert.equal(await CheckoutIntent.countDocuments({ 'payment.reference': { $exists: true } }), 10);
+ assert.equal(await Order.countDocuments(), 1);
+ assert.equal(String((await findOwnedCheckoutSubmission(input.checkoutKey, checkoutOwner))._id), placed.id);
+ assert.equal(await findOwnedCheckoutSubmission(input.checkoutKey, other), null);
+ const actor = { _id: new mongoose.Types.ObjectId(), role: 'admin' };
+ const verified = await mutateOrderAccounting(placed.id, null, {
+   action: 'collection', revision: saved.revision, scope: 'checkout', method: 'instapay',
+   amountPiastres: 25000, reference: 'MANUAL-FIXTURE-VERIFIED', operationKey: randomUUID(),
+   reconciled: true, reason: 'Isolated receiving account reconciliation',
+ }, actor);
+ assert.equal(verified.paymentState, 'paid');
+});
+
+test('manual COD and fully discounted InstaPay require no transfer proof', async () => {
+ const cod = { checkoutKey: randomUUID(), paymentMethod: 'cod', governorate: 'cairo' };
+ const cashPreview = await previewManualCheckout(owner, cod);
+ const cashOrder = await placeOrder(owner, { ...request(cod), manualCheckout: { fingerprint: cashPreview.fingerprint } });
+ assert.equal(cashOrder.paymentState, 'unpaid');
+ assert.equal(cashOrder.checkoutPayment, undefined);
+ await addCartItem(owner, { productId: String(product._id), quantity: 1 });
+ await DiscountCode.create({ code: 'MANUALZERO', name: 'Isolated full discount', active: true, kind: 'percentage', value: 10000 });
+ const payment = { ...cod, checkoutKey: randomUUID(), paymentMethod: 'instapay', discountCode: 'MANUALZERO' };
+ const zero = await previewManualCheckout(owner, payment);
+ const accepted = await placeOrder(owner, { ...request(payment), manualCheckout: { fingerprint: zero.fingerprint } });
+ assert.equal(accepted.totals.totalPiastres, 0);
+ assert.equal(accepted.checkoutPayment, undefined);
+ assert.equal(await Upload.countDocuments(), 0);
+ assert.equal(await CheckoutIntent.countDocuments({ 'payment.reference': { $exists: true } }), 0);
+ assert.equal(await DiscountRedemption.countDocuments(), 1);
 });

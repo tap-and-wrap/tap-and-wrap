@@ -60,7 +60,7 @@ export async function submitCheckoutPaymentProof(owner, checkoutKey, { uploadId,
     if (intent.payment.proofId) {
       if (String(intent.payment.proofId) !== uploadId || intent.payment.senderName !== senderName.trim()) throw review();
     } else {
-      const upload = await Upload.findOne({ _id: uploadId, owner, checkoutKey, purpose: 'payment_proof', state: 'complete', expiresAt: { $gt: new Date() }, orderId: { $exists: false } }).session(session);
+      const upload = await Upload.findOne({ _id: uploadId, owner, checkoutKey, purpose: 'payment_proof', manualPaymentFingerprint: { $exists: false }, state: 'complete', expiresAt: { $gt: new Date() }, orderId: { $exists: false } }).session(session);
       if (!upload) throw commerceError(409, 'INVALID_PAYMENT_PROOF', 'The proof is unavailable or belongs to another payment reference. Do not transfer again.');
       // Preserve proof even after instructions expire: it may show real funds.
       upload.state = 'retained'; await upload.save({ session });

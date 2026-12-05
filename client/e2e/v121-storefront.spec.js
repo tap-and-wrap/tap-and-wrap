@@ -84,29 +84,36 @@ test('home preserves all nine occasion destinations, all reviews, and the full F
   const cta = signature.getByRole('link',{name:'Explore the collection'});
   await expect(cta).toHaveAttribute('href','/shop?collection=signature');
   expect((await cta.boundingBox()).y).toBeGreaterThan((await signature.locator('.signature-grid').boundingBox()).y);
-  for (const width of [768,1024,1440]) {
-    await page.setViewportSize({width,height:850});
-    const strip = page.getByRole('region', { name: 'Occasion cards' });
-    await expect(strip.getByRole('link')).toHaveCount(9);
-    await expect(page.locator('.occasion-carousel')).toHaveCount(0);
-    expect(await strip.evaluate(row => row.clientWidth / row.children[0].offsetWidth)).toBeGreaterThan(width === 1440 ? 6 : 4);
-    await strip.scrollIntoViewIfNeeded();
-    await strip.focus();
-    await strip.press('End');
-    await expect(page.getByRole('button', { name: 'Next occasion' })).toBeDisabled();
-    await expect.poll(() => strip.evaluate(row => row.lastElementChild.getBoundingClientRect().right <= row.getBoundingClientRect().right + 2)).toBe(true);
-    await strip.press('Home');
-    await expect(page.getByRole('button', { name: 'Previous occasion' })).toBeDisabled();
+  const grid = page.getByRole('region', { name: 'Occasion cards' });
+  for (const [width, columns] of [[320, 2], [390, 3], [440, 3], [768, 4], [1024, 5], [1440, 7]]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(grid.getByRole('link')).toHaveCount(9);
+    expect(await grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(columns);
+    expect(await grid.evaluate(element => element.scrollWidth === element.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const positions = await grid.getByRole('link').evaluateAll(links => links.map(link => link.getBoundingClientRect().top));
+    expect(positions[columns]).toBeGreaterThan(positions[0]);
+    if (width === 390 || width === 1440) {
+      const cards = await page.getByRole('region', { name: 'Customer testimonials' }).boundingBox();
+      const previous = await page.getByRole('button', { name: 'Previous review' }).boundingBox();
+      const next = await page.getByRole('button', { name: 'Next review' }).boundingBox();
+      if (width === 1440) {
+        expect(previous.x + previous.width).toBeLessThan(cards.x);
+        expect(next.x).toBeGreaterThan(cards.x + cards.width);
+        expect(previous.y).toBeGreaterThan(cards.y);
+      } else {
+        expect(next.x - previous.x).toBeGreaterThan(cards.width / 2);
+        expect(previous.y).toBeGreaterThan(cards.y + cards.height);
+      }
+      await grid.screenshot({ path: info.outputPath('occasion-grid-' + width + '.png'), animations: 'disabled' });
+      await page.locator('.review-collection').screenshot({ path: info.outputPath('review-arrows-' + width + '.png'), animations: 'disabled' });
+    }
   }
-  await page.setViewportSize({width:390,height:850});
-  const carousel = page.getByRole('region',{name:'Shop by occasion'});
-  await expect(carousel.locator('.occasion-indicators')).toHaveCSS('scrollbar-width','none');
-  await expect(carousel.getByRole('button',{name:'Next occasion'})).toHaveCSS('border-radius','50%');
   for (const item of catalogOptions.occasions) {
-    const active = carousel.locator('[data-active=true] a');
-    await expect(active).toHaveAttribute('href',`/shop?collection=all&occasion=${item.slug}`);
-    await carousel.getByRole('button',{name:'Next occasion'}).click();
+    await expect(grid.locator('a[href="/shop?collection=all&occasion=' + item.slug + '"]')).toHaveCount(1);
   }
+  await expect(page.getByRole('button', { name: 'Next occasion' })).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 850 });
   const row = page.getByRole('region',{name:'Customer testimonials'});
   await expect(row).toHaveCSS('scrollbar-width','none');
   const rendered = await row.locator('figure').evaluateAll(nodes => nodes.map(card => {
@@ -139,7 +146,9 @@ test('home preserves all nine occasion destinations, all reviews, and the full F
   await metrics.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await expect(counter).not.toHaveText('Review 1 of 64');
   await page.setViewportSize({width:1440,height:850});
+  await expect.poll(() => row.evaluate(element => element.clientWidth)).toBeGreaterThan(900);
   await row.press('End');
+  await expect.poll(() => row.evaluate(element => element.scrollWidth - element.scrollLeft - element.clientWidth)).toBeLessThan(2);
   await expect(page.getByRole('button',{name:'Next review'})).toBeDisabled();
   await expect(counter).toHaveText(/Reviews \d+–64 of 64/);
   const { metrics: timings } = await metrics.send('Performance.getMetrics');

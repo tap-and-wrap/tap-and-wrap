@@ -35,7 +35,7 @@ import { addOnSelections, discoverSignatureExtras, extrasDiscoveryInput, publicE
 import { displayProductFilter } from '../catalog/product-policy.js';
 import { collectionFilter } from '../catalog/commercial-collection.js';
 import { readCart, cartResponse, addCartItem, updateCartQuantity, updateCartAddOns, removeCartItem, clearCart, mergeGuestCart } from './cart.js';
-import { checkoutQuote, validateCheckoutDiscount, prepareCheckout, placeOrder, normalizePhone, presentOrder, getOwnedOrder, changeOrderState, confirmOrderDelivery, orderFiles, findOwnedCheckoutSubmission } from './orders.js';
+import { checkoutQuote, previewManualCheckout, validateCheckoutDiscount, prepareCheckout, placeOrder, normalizePhone, presentOrder, getOwnedOrder, changeOrderState, confirmOrderDelivery, orderFiles, findOwnedCheckoutSubmission } from './orders.js';
 import { GOVERNORATES, shippingForGovernorate } from './promotions.js';
 import ShippingConfig from '../models/ShippingConfig.js';
 
@@ -64,9 +64,12 @@ const quoteFingerprint = z.string().regex(/^[a-f\d]{64}$/);
 const observedQuoteSequence = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const candidateSchema = checkoutSchema.omit({ quoteSequence: true }).extend({
   discountCode: discountCode.unwrap().min(1),
+  manualPreview: z.literal(true).optional(),
   base: z.object({ fingerprint: quoteFingerprint, quoteSequence: observedQuoteSequence, discountCode }).strict().optional(),
 });
-const orderSchema = z.object({ checkoutKey: uuid, customer, paymentMethod, discountCode, delivery: deliveryInput.optional(), paymentProofId: id.optional(), pendingExtrasAcknowledgedFingerprint: quoteFingerprint.optional() }).strict();
+const orderSchema = z.object({ checkoutKey: uuid, customer, paymentMethod, discountCode, delivery: deliveryInput.optional(), paymentProofId: id.optional(), pendingExtrasAcknowledgedFingerprint: quoteFingerprint.optional(),
+  manualCheckout: z.object({ fingerprint: quoteFingerprint, senderName: z.string().trim().min(2).max(100).regex(/^[^\p{Cc}]+$/u).optional() }).strict().optional(),
+}).strict();
 const states = z.object({ revision: z.number().int().nonnegative(), fulfillmentState: z.enum(['received', 'confirmed', 'preparing', 'out_for_delivery', 'delivered', 'delivery_failed', 'returned', 'cancelled']).optional(),
   paymentState: z.enum(['unpaid', 'awaiting_transfer', 'awaiting_verification', 'partially_paid', 'paid', 'rejected', 'refunded']).optional(), reason: z.string().trim().max(500).optional(), internalNote: z.string().trim().max(500).optional(), publicReason: z.string().trim().max(500).optional() }).strict();
 const pageSchema = z.object({ page: z.coerce.number().int().min(1).max(200).default(1), limit: z.coerce.number().int().positive().transform(value => Math.min(value, 20)).default(20),
@@ -194,7 +197,7 @@ commerceRoutes.post('/cart/merge', requireAuth, async (req, res) => {
 });
 commerceRoutes.get('/checkout/config', async (req, res) => {
   const shipping = await ShippingConfig.findOne({ key: 'egypt-v1' }).lean().maxTimeMS(3000);
-  res.json({ ok: true, data: { enabled: env.checkoutEnabled === true, discountCandidateValidation: true, governorates: GOVERNORATES,
+  res.json({ ok: true, data: { enabled: env.checkoutEnabled === true, discountCandidateValidation: true, manualCheckout: true, governorates: GOVERNORATES,
     destinationRequired: Boolean(shipping?.deliveryRules),
     shippingStatus: 'pending_confirmation',
     shippingPiastres: null, instaPayNumber: approvedInstaPayDestination } });
@@ -208,6 +211,11 @@ commerceRoutes.get('/checkout/submissions/:checkoutKey', submissionStatusLimit, 
 commerceRoutes.post('/checkout/discount-candidate', discountCandidateLimit, async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   res.json({ ok: true, data: await validateCheckoutDiscount(req.commerceOwner, candidateSchema.parse(req.body), req.user?._id) });
+});
+commerceRoutes.post('/checkout/preview', checkoutLimit, async (req, res) => {
+  const input = checkoutSchema.omit({ quoteSequence: true }).parse(req.body);
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ ok: true, data: await previewManualCheckout(req.commerceOwner, input, req.user?._id) });
 });
 commerceRoutes.post('/checkout/quote', checkoutLimit, async (req, res) => {
   const input = checkoutSchema.extend({ expectedQuoteSequence: observedQuoteSequence.optional() }).parse(req.body);

@@ -22,6 +22,7 @@ const signSchema = z.object({
   paymentScope: z.string().min(1).max(80).optional(),
   orderId: z.string().regex(/^[a-f0-9]{24}$/i).optional(),
   checkoutKey: z.uuid().optional(),
+  manualPaymentFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   templateId: z.string().regex(/^[a-f0-9]{24}$/i).optional(),
   templateVersion: z.number().int().positive().optional(),
 }).strict();

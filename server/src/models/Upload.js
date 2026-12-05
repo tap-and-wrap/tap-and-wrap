@@ -10,6 +10,7 @@ const uploadSchema = new mongoose.Schema({
   productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
   giftBoxId: { type: String, maxlength: 20 },
   fieldKey: { type: String, maxlength: 80 },
+  manualPaymentFingerprint: { type: String, select: false, maxlength: 64 },
   checkoutKey: { type: String, maxlength: 128, select: false },
   proofOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', select: false },
   mimeType: { type: String, enum: ['image/jpeg', 'image/png', 'image/webp'], required: true },

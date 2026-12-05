@@ -267,3 +267,5 @@
   .signature-extras-choices li{grid-template-columns:48px minmax(0,1fr)}
   .signature-extras-stepper{grid-column:2;justify-self:end}
 }
+
+.product-accordions summary{padding-inline:12px;border-radius:12px;background:var(--tw-sand);text-decoration:none}

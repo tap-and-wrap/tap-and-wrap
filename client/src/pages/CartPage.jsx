@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import EditSignatureExtras from '../commerce/EditSignatureExtras.jsx';
 import LoadingState from '../components/LoadingState.jsx';
@@ -19,7 +20,7 @@ function CartExtras({ items }) {
   if (!items?.length) return null;
   const quantity = items.reduce((sum, extra) => sum + extra.quantity, 0);
   return <div className="cart-extras">
-    <details className="purchased-extras"><summary>{quantity} {quantity === 1 ? 'extra' : 'extras'} <span className="cart-extras-view">View extras</span><span className="cart-extras-hide">Hide extras</span></summary>
+    <details className="purchased-extras"><summary><span>Gift extras ({quantity})</span><ChevronDown size={18} aria-hidden="true"/></summary>
       <ul>{items.map(extra => <li key={JSON.stringify([extra.kind, extra.id, extra.variantKey])}>
         <span>{extra.name}{extra.variantLabel && ` · ${extra.variantLabel}`}</span>
         <span>{extra.quantity === extra.quantityPerBox ? `× ${extra.quantity}` : `${extra.quantityPerBox} per box · ${extra.quantity} total`}

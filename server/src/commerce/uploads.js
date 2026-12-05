@@ -99,9 +99,15 @@ async function policyForUpload(owner, body) {
     if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(body.requestKey || '')) throw fail('REQUEST_KEY_REQUIRED', 'Start a customization request before uploading reference images.');
     return { acceptedMimeTypes: UPLOAD_MIME_TYPES, maxBytes: 8 * 1024 * 1024, fieldKey: 'service_reference' };
   }
+  if (body.manualPaymentFingerprint !== undefined && (body.purpose !== 'payment_proof' || !body.checkoutKey))
+    throw fail('INVALID_PAYMENT_SCOPE', 'Use the current checkout for this screenshot.');
   if (body.purpose === 'payment_proof') {
     if (body.checkoutKey !== undefined) {
       if (['orderId','productId','fieldKey','paymentScope','requestKey','templateId','templateVersion'].some(key => body[key] !== undefined)) throw fail('INVALID_PAYMENT_SCOPE', 'Use only the current checkout payment reference.');
+      if (body.manualPaymentFingerprint) {
+        if (!env.checkoutEnabled) throw fail('CHECKOUT_DISABLED', 'Checkout is disabled.', 403);
+        return { acceptedMimeTypes: UPLOAD_MIME_TYPES, maxBytes: 5 * 1024 * 1024, fieldKey: 'payment_proof' };
+      }
       const intent = await ownedCheckoutPayment(owner, body.checkoutKey);
       if (intent.state !== 'open' || intent.payment.state !== 'prepared' || new Date(intent.payment.expiresAt) <= new Date() || intent.payment.proofId) throw fail('CHECKOUT_PAYMENT_REVIEW_REQUIRED', 'This payment reference needs review. Do not transfer again.', 409);
       return { acceptedMimeTypes: UPLOAD_MIME_TYPES, maxBytes: 5 * 1024 * 1024, fieldKey: 'payment_proof' };
@@ -186,6 +192,7 @@ export async function signUpload(owner, body) {
       [upload] = await Upload.create([{
         owner, purpose: body.purpose, designKey: body.designKey, engravingItemKey: body.purpose === 'engraving_service' ? body.engravingItemKey : undefined, productId: body.purpose === 'payment_proof' || body.purpose === 'gift_box_photo' ? undefined : body.productId,
         giftBoxId: body.purpose === 'gift_box_photo' ? body.giftBoxId : undefined,
+        ...(body.manualPaymentFingerprint ? { manualPaymentFingerprint: body.manualPaymentFingerprint } : {}),
         fieldKey: policy.fieldKey, ...(body.purpose === 'payment_proof' && body.checkoutKey ? { checkoutKey: body.checkoutKey } : {}), requestKey: body.purpose === 'service_reference' ? body.requestKey : undefined, proofOrderId: body.purpose === 'payment_proof' ? body.orderId : undefined,
         mimeType: body.mimeType, sizeBytes: body.sizeBytes, temporaryKey: privateObjectKey(),
         signedExpiresAt: new Date(now + UPLOAD_URL_SECONDS * 1000), expiresAt: new Date(now + TEMPORARY_LIFETIME_MS),
