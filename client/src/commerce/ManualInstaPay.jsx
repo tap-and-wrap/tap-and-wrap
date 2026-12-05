@@ -18,7 +18,7 @@ export function clearManualProof(checkoutKey) {
   if (savedDraft?.checkoutKey === checkoutKey) savedDraft = undefined;
 }
 
-export default function ManualInstaPay({ checkoutKey, quote, scope, destination, active, disabled, onChange }) {
+export default function ManualInstaPay({ checkoutKey, quote, scope, destination, addressReady, active, disabled, onChange }) {
   const [evidence, setEvidence] = useState(() => savedDraft?.checkoutKey === checkoutKey ? savedDraft : null);
   const [senderName, setSenderName] = useState(() => savedDraft?.checkoutKey === checkoutKey ? savedDraft.senderName || '' : '');
   const [preview, setPreview] = useState('');
@@ -28,7 +28,7 @@ export default function ManualInstaPay({ checkoutKey, quote, scope, destination,
   const fingerprint = quote?.fingerprint;
   const amount = quote?.totals.totalPiastres;
   const stale = Boolean(evidence && fingerprint && evidence.fingerprint !== fingerprint);
-  const actionable = active && Boolean(fingerprint && destination && amount > 0) && !stale;
+  const actionable = active && addressReady && Boolean(fingerprint && destination && amount > 0) && !stale;
 
   useEffect(() => {
     if (!evidence) { setPreview(''); return; }
@@ -41,7 +41,7 @@ export default function ManualInstaPay({ checkoutKey, quote, scope, destination,
     if (evidence) evidence.senderName = senderName;
     onChange({
       scope, fingerprint, evidenceSelected: Boolean(evidence),
-      ready: active && (amount === 0 && !evidence || actionable && Boolean(evidence && senderName.trim().length >= 2 && imageState !== 'checking' && !error)),
+      ready: active && addressReady && (amount === 0 && !evidence || actionable && Boolean(evidence && senderName.trim().length >= 2 && imageState !== 'checking' && !error)),
       ensureProof: async onProgress => {
         if (!evidence || !actionable) throw new Error('Review your current payment screenshot before placing the order.');
         evidence.uploadId ||= await uploadPrivateFile(evidence.file, { purpose: 'payment_proof', checkoutKey,
@@ -49,21 +49,28 @@ export default function ManualInstaPay({ checkoutKey, quote, scope, destination,
         return { id: evidence.uploadId, senderName: senderName.trim() };
       },
     });
-  }, [scope, fingerprint, active, amount, actionable, evidence, senderName, imageState, error, checkoutKey, onChange]);
+  }, [scope, fingerprint, active, addressReady, amount, actionable, evidence, senderName, imageState, error, checkoutKey, onChange]);
 
   if (!active && !evidence) return null;
   return <section className="checkout-instapay" aria-label="InstaPay transfer details">
+    {active && !addressReady && !evidence && <div className="checkout-instapay-preview" role="status">
+      {amount > 0 && <p>Confirmed amount <strong>{money(amount)}</strong></p>}
+      {amount !== 0 && <p>Select your governorate to continue with InstaPay.</p>}
+    </div>}
     {actionable && <div className="checkout-transfer-card">
       <span>TRANSFER TO</span>
       <div><strong><bdi>{destination}</bdi></strong><CopyValue value={destination} label="Copy transfer destination" text="Copy"/></div>
       <div className="checkout-transfer-amount"><span>Exact amount to transfer</span><CopyValue value={(amount / 100).toFixed(2)} label="Copy transfer amount" text={money(amount)} preserveText/></div>
     </div>}
-    {(stale || !active || evidence && !fingerprint) && evidence && <p role="alert">
+    {(stale || !active) && evidence && <p role="alert">
       Your screenshot is still available here for the earlier {money(evidence.amount)} amount. If you already transferred, <Link to="/contact">contact the store</Link> before sending more money.
     </p>}
+    {active && evidence && !fingerprint && <p role="status">Your screenshot is still selected. Checkout will verify the current payment details before you place the order.</p>}
     {actionable && <p>Already transferred a different amount? <Link to="/contact">Contact the store</Link> before sending more.</p>}
     {active && amount === 0 && !evidence && <p>No transfer is due.</p>}
-    {active && !destination && amount > 0 && <p role="alert">InstaPay transfer details are unavailable. Contact the store for help.</p>}
+    {active && addressReady && !destination && amount > 0 && <p role="status">
+      {quote.transferRequiresDestination ? 'Check that we deliver to your governorate before transferring.' : 'InstaPay transfer details are unavailable. Contact the store for help.'}
+    </p>}
     {actionable && <fieldset disabled={disabled}>
       <label className="commerce-field" htmlFor={senderId}>Transfer sender name
         <input id={senderId} value={senderName} onChange={event => setSenderName(event.target.value)} maxLength={100} autoComplete="name"/>

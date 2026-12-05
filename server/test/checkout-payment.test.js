@@ -11,6 +11,8 @@ import { Product } from '../src/models/Product.js';
 import { CheckoutIntent } from '../src/models/CheckoutIntent.js';
 import { Upload } from '../src/models/Upload.js';
 import { Order } from '../src/models/Order.js';
+import { ShippingConfig } from '../src/models/ShippingConfig.js';
+import { GOVERNORATES } from '../src/commerce/promotions.js';
 import { OrderSettlement } from '../src/models/OrderSettlement.js';
 import { addCartItem, readCart, removeCartItem, updateCartQuantity } from '../src/commerce/cart.js';
 import { prepareCheckout, previewManualCheckout, validateCheckoutDiscount, placeOrder, findOwnedCheckoutSubmission } from '../src/commerce/orders.js';
@@ -479,4 +481,52 @@ test('manual COD and fully discounted InstaPay require no transfer proof', async
  assert.equal(await Upload.countDocuments(), 0);
  assert.equal(await CheckoutIntent.countDocuments({ 'payment.reference': { $exists: true } }), 0);
  assert.equal(await DiscountRedemption.countDocuments(), 1);
+});
+
+test('manual payment v2 keeps proof through equivalent delivery changes and snapshots the final request', async () => {
+ const input = { checkoutKey: randomUUID(), paymentMethod: 'instapay', manualPaymentVersion: 2 };
+ await ShippingConfig.create({ deliveryRules: {
+   destinations: GOVERNORATES.map(area => area.id), tomorrow: true, scheduled: true, unavailableDates: [],
+   preparationDays: 0, madeToOrderDays: 0, horizonDays: 30,
+ } });
+ const first = await previewManualCheckout(owner, input);
+ assert.equal(first.destination, approvedInstaPayDestination);
+ assert.equal(first.totals.shippingPiastres, null);
+ const proofId = await proof({ ...input, manualPaymentFingerprint: first.fingerprint });
+ const cairo = await previewManualCheckout(owner, { ...input, governorate: 'cairo' });
+ const delivery = cairo.delivery.choices.find(choice => choice.method === 'tomorrow');
+ const giza = await previewManualCheckout(owner, { ...input, governorate: 'giza', delivery });
+ assert.equal(giza.fingerprint, first.fingerprint);
+ await assert.rejects(previewManualCheckout(owner, { ...input, manualPaymentVersion: undefined }),
+   error => error.code === 'GOVERNORATE_REQUIRED');
+ await Product.updateOne({ _id: product._id }, { $set: { pricePiastres: 13000 } });
+ const submission = { ...request(input), customer: { ...customer, governorate: 'giza', address: 'Final address fixture' },
+   delivery, paymentProofId: proofId, manualCheckout: { version: 2, fingerprint: first.fingerprint, senderName: 'Fixture Sender' } };
+ await assert.rejects(placeOrder(owner, submission), error => error.code === 'CHECKOUT_CHANGED');
+ await Product.updateOne({ _id: product._id }, { $set: { pricePiastres: 12000 } });
+ const [accepted, retry] = await Promise.all([placeOrder(owner, submission), placeOrder(owner, submission)]);
+ assert.equal(accepted.id, retry.id);
+ assert.equal(accepted.paymentState, 'awaiting_verification');
+ const saved = await Order.findById(accepted.id).lean();
+ assert.equal(saved.customer.governorate, 'giza');
+ assert.equal(saved.customer.address, 'Final address fixture');
+ assert.equal(saved.delivery.date, delivery.date);
+ assert.equal(saved.paymentProofId.toString(), proofId);
+ assert.equal(await CheckoutIntent.countDocuments({ 'payment.reference': { $exists: true } }), 0);
+});
+
+test('manual payment v2 suppresses transfer instructions until a restricted destination is confirmed', async () => {
+ await ShippingConfig.create({ deliveryRules: {
+   destinations: ['giza'], tomorrow: true, scheduled: true, unavailableDates: [],
+   preparationDays: 0, madeToOrderDays: 0, horizonDays: 30,
+ } });
+ const input = { checkoutKey: randomUUID(), paymentMethod: 'instapay', manualPaymentVersion: 2 };
+ const preview = await previewManualCheckout(owner, input);
+ assert.equal(preview.transferRequiresDestination, true);
+ assert.equal(preview.destination, null);
+ await assert.rejects(previewManualCheckout(owner, { ...input, governorate: 'cairo' }),
+   error => error.code === 'DELIVERY_DESTINATION_UNAVAILABLE');
+ const allowed = await previewManualCheckout(owner, { ...input, governorate: 'giza' });
+ assert.equal(allowed.destination, approvedInstaPayDestination);
+ assert.equal(allowed.fingerprint, preview.fingerprint);
 });

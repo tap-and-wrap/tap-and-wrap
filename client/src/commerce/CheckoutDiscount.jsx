@@ -27,7 +27,7 @@ export default function CheckoutDiscount({ id, draft, change, apply, remove, cod
       if (editor.current.contains(document.activeElement)) editor.current.querySelector('summary')?.focus({ preventScroll: true });
       editor.current.open = false;
     }
-    toast.success(`Discount applied. You saved ${money(savings)}.`, { id: 'checkout-discount-applied' });
+    toast.success(`Discount applied. You saved ${money(savings)}.`, { id: 'checkout-discount-applied', className: 'checkout-discount-savings' });
   }, [code, result?.candidate, savings]);
   function applyOnEnter(event) {
     if (event.key !== 'Enter') return;
@@ -35,8 +35,11 @@ export default function CheckoutDiscount({ id, draft, change, apply, remove, cod
     if (!disabled && available && draft.trim()) apply();
   }
   return <div className="commerce-discount">
-    {code && <div className="checkout-discount-chip" role="status"><strong>{code}</strong>
-      <span>{Number.isSafeInteger(savings) ? `${money(savings)} saved` : 'Awaiting checkout confirmation'}</span>
+    {code && <div className="checkout-discount-chip">
+      <div className="checkout-discount-status" role="status">
+        <strong>{code}</strong>
+        <span className={savings > 0 ? 'checkout-discount-savings' : undefined}>{Number.isSafeInteger(savings) ? `${money(savings)} saved` : 'Awaiting checkout confirmation'}</span>
+      </div>
       <button type="button" className="commerce-link-button" disabled={disabled || result?.pending} onClick={remove}>Remove code</button>
     </div>}
     <details ref={editor} className="checkout-discount-editor">

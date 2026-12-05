@@ -8,7 +8,7 @@ import { initialOccasions } from '../../shared/gifting.mjs';
 const poster = '/media/tap-wrap-gift-box-poster.webp';
 const catalogOptions = {
   products: cards.map((item, index) => ({ ...item, mainImageUrl: poster, ...(index === 2 ? { businessState:'out_of_stock' } : {}), ...(index === 3 ? { priceApproved:false, pricePiastres:null, orderingAvailable:false } : {}) })),
-  occasions:[...initialOccasions, {slug:'wedding',name:'Wedding'}, {slug:'get-well',name:'Get Well'}, {slug:'just-because',name:'Just Because'}],
+  occasions:[...initialOccasions, {slug:'christmas',name:'Christmas'}, {slug:'ramadan',name:'Ramadan'}, {slug:'valentines-day',name:'Valentine\u2019s Day'}],
   product: { ...detail, mainImageUrl: poster, galleryUrls: [poster, '/media/tap-wrap-laser-engraving-poster.webp'], contents: [{ label:'Fixture keepsake',quantity:2 }] },
 };
 
@@ -85,14 +85,31 @@ test('home preserves all nine occasion destinations, all reviews, and the full F
   await expect(cta).toHaveAttribute('href','/shop?collection=signature');
   expect((await cta.boundingBox()).y).toBeGreaterThan((await signature.locator('.signature-grid').boundingBox()).y);
   const grid = page.getByRole('region', { name: 'Occasion cards' });
-  for (const [width, columns] of [[320, 2], [390, 3], [440, 3], [768, 4], [1024, 5], [1440, 7]]) {
+  const carousel = page.locator('.occasion-carousel');
+  for (const [width, columns] of [[320, 0], [390, 0], [440, 0], [768, 4], [1024, 5], [1440, 7]]) {
     await page.setViewportSize({ width, height: 850 });
-    await expect(grid.getByRole('link')).toHaveCount(9);
-    expect(await grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(columns);
-    expect(await grid.evaluate(element => element.scrollWidth === element.clientWidth)).toBe(true);
+    await expect(grid).toHaveCount(columns ? 1 : 0);
+    await expect(carousel).toHaveCount(columns ? 0 : 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    const positions = await grid.getByRole('link').evaluateAll(links => links.map(link => link.getBoundingClientRect().top));
-    expect(positions[columns]).toBeGreaterThan(positions[0]);
+    if (columns) {
+      await expect(grid.getByRole('link')).toHaveCount(9);
+      expect(await grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(columns);
+      expect(await grid.evaluate(element => element.scrollWidth === element.clientWidth)).toBe(true);
+      const positions = await grid.getByRole('link').evaluateAll(links => links.map(link => link.getBoundingClientRect().top));
+      expect(positions[columns]).toBeGreaterThan(positions[0]);
+    } else {
+      const active = carousel.locator('[data-active="true"] a');
+      await expect(carousel.locator('.occasion-slide')).toHaveCount(9);
+      await expect(carousel.getByRole('link')).toHaveCount(1);
+      await expect(active).toHaveText(catalogOptions.occasions[0].name);
+      await carousel.screenshot({ path: info.outputPath('occasion-carousel-' + width + '.png'), animations: 'disabled' });
+      for (const item of catalogOptions.occasions.slice(1)) {
+        await carousel.getByRole('button', { name: 'Next occasion' }).click();
+        await expect(active).toHaveAttribute('href', '/shop?collection=all&occasion=' + item.slug);
+      }
+      await carousel.getByRole('button', { name: 'Next occasion' }).click();
+      await expect(active).toHaveText(catalogOptions.occasions[0].name);
+    }
     if (width === 390 || width === 1440) {
       const cards = await page.getByRole('region', { name: 'Customer testimonials' }).boundingBox();
       const previous = await page.getByRole('button', { name: 'Previous review' }).boundingBox();
@@ -105,7 +122,7 @@ test('home preserves all nine occasion destinations, all reviews, and the full F
         expect(next.x - previous.x).toBeGreaterThan(cards.width / 2);
         expect(previous.y).toBeGreaterThan(cards.y + cards.height);
       }
-      await grid.screenshot({ path: info.outputPath('occasion-grid-' + width + '.png'), animations: 'disabled' });
+      if (columns) await grid.screenshot({ path: info.outputPath('occasion-grid-' + width + '.png'), animations: 'disabled' });
       await page.locator('.review-collection').screenshot({ path: info.outputPath('review-arrows-' + width + '.png'), animations: 'disabled' });
     }
   }

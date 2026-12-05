@@ -343,10 +343,27 @@ test('manual InstaPay reprices boxes and discounts without issuing references', 
       }
     }
     await page.goto('/checkout');
+    await page.getByRole('radio', { name: /InstaPay/ }).check();
+    await expect(page.getByLabel(/^Governorate/)).toHaveValue('');
+    await expect(page.getByRole('radio', { name: 'Cash on Delivery' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Copy transfer amount' })).toHaveText('EGP 2,660.00');
+    await expect(page.getByRole('button', { name: 'Copy transfer destination' })).toBeVisible();
+    const sender = page.getByLabel('Transfer sender name');
+    await sender.fill('Fixture guest sender');
+    await chooseImageFiles(page, page, /^InstaPay: Choose screenshot/i, {
+      name: 'guest-proof-before-address.png', mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWO4NbsXAARVAgOYIL6CAAAAAElFTkSuQmCC', 'base64'),
+    });
+    await expect(page.getByText('guest-proof-before-address.png')).toBeVisible();
+    await expect(page.locator('.commerce-summary')).toContainText('Confirmed later');
+    await capture('.commerce-payment', 'instapay-before-governorate');
     await page.getByLabel(/^Governorate/).selectOption('cairo');
     await page.getByRole('radio', { name: /InstaPay/ }).check();
     const amount = page.getByRole('button', { name: 'Copy transfer amount' });
     await expect(amount).toHaveText('EGP 2,660.00');
+    await expect(sender).toHaveValue('Fixture guest sender');
+    await expect(page.getByText('guest-proof-before-address.png')).toBeVisible();
+    await page.getByRole('button', { name: 'Remove screenshot' }).click();
     for (const width of [320, 390, 440, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 940 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -375,6 +392,8 @@ test('manual InstaPay reprices boxes and discounts without issuing references', 
       await expect(disclosure).toHaveCSS('text-decoration-line', 'none');
       await disclosure.press('Enter');
       await expect(page.locator('.cart-extras li').first()).toBeVisible();
+      await expect(page.locator('.cart-extra-price').filter({ hasText: 'Price later' })).toHaveCount(2);
+      await expect(page.locator('.cart-extras li').first()).not.toContainText('per box');
       await page.getByRole('button', { name: /^Increase quantity for/ }).click();
       await expect(page.locator('.cart-v2-total')).toContainText(total);
       await capture('.cart-v2-line', 'cart-extras-expanded-' + total);
@@ -386,6 +405,13 @@ test('manual InstaPay reprices boxes and discounts without issuing references', 
     await increase('EGP 5,320.00');
     expect((await applyCode()).totals.totalPiastres).toBe(492000);
     await expect(amount).toHaveText('EGP 4,920.00');
+    const savings = page.locator('.checkout-discount-chip .checkout-discount-savings');
+    const discountLine = page.locator('dl .checkout-discount-savings');
+    await expect(savings).toHaveText(/EGP\s+400.00 saved/);
+    await expect(savings).toHaveCSS('color', 'rgb(47, 107, 74)');
+    await expect(discountLine).toHaveCSS('color', 'rgb(47, 107, 74)');
+    await page.locator('.checkout-pending-items summary').click();
+    await expect(page.locator('.checkout-pending-items dl')).toBeVisible();
     await capture('.checkout-instapay', 'manual-instapay-two-boxes');
     await capture('.commerce-summary', 'checkout-verified-discount');
     const staleProof = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWO4NbsXAARVAgOYIL6CAAAAAElFTkSuQmCC', 'base64');
@@ -470,9 +496,6 @@ test('pending InstaPay keeps an immutable initial transfer through agreement and
     await page.goto('/checkout');
     await page.getByLabel(/^Full name/).fill('Synthetic payer');
     await page.getByLabel('Phone number').fill('01012345678');
-    await page.getByLabel(/^Governorate/).selectOption('cairo');
-    await page.getByLabel(/^City \/ Area/).fill('Synthetic city');
-    await page.getByLabel(/^Street address/).fill('Synthetic address');
     await page.getByRole('radio', { name: /InstaPay/ }).check();
     const amount = page.locator('.checkout-transfer-amount');
     await expect(amount.getByRole('button', { name: 'Copy transfer amount' })).toHaveText('EGP 3,100.00');
@@ -500,6 +523,24 @@ test('pending InstaPay keeps an immutable initial transfer through agreement and
       await page.setViewportSize({ width, height: 940 });
       await page.locator('.checkout-instapay').screenshot({ path: info.outputPath(`manual-proof-selected-${width}.png`), animations: 'disabled', style: '.checkout-transfer-card bdi { visibility: hidden !important; }' });
     }
+    const selectedProof = page.getByText('synthetic-proof.png', { exact: true });
+    await expect(selectedProof).toBeVisible();
+    await expect(page.getByLabel(/^Governorate/)).toHaveValue('');
+    await page.getByRole('button', { name: 'Place Order', exact: true }).click();
+    await expect(page.getByLabel(/^Governorate/)).toHaveAttribute('aria-invalid', 'true');
+    await expect(selectedProof).toBeVisible();
+    await page.getByLabel(/^Governorate/).selectOption('cairo');
+    await page.getByLabel(/^City \/ Area/).fill('Synthetic city');
+    await page.getByLabel(/^Street address/).fill('Synthetic address');
+    await page.getByLabel(/^Governorate/).selectOption('giza');
+    await page.getByLabel('Delivery option').selectOption('tomorrow');
+    await expect(amount.getByRole('button', { name: 'Copy transfer amount' })).toHaveText('EGP 3,100.00');
+    await expect(page.getByLabel('Transfer sender name')).toHaveValue('Synthetic sender');
+    await expect(selectedProof).toBeVisible();
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 940 });
+      await page.locator('.checkout-instapay').screenshot({ path: info.outputPath(`manual-proof-after-address-${width}.png`), animations: 'disabled', style: '.checkout-transfer-card bdi { visibility: hidden !important; }' });
+    }
     expect(payments).toHaveLength(0);
     let order;
     let observedSubmissions = 0;
@@ -518,6 +559,8 @@ test('pending InstaPay keeps an immutable initial transfer through agreement and
     expect((await data(await recovered)).order.id).toBe(order.id);
     expect(observedSubmissions).toBe(1);
     expect(order.paymentState).toBe('awaiting_verification');
+    expect(order.customer.governorate).toBe('giza');
+    expect(order.delivery.method).toBe('tomorrow');
     expect(order.checkoutPayment).toMatchObject({ amountPiastres: 310000 });
     expect(order.checkoutPayment.reference).toBeUndefined();
     const orderPath = '/admin/commerce/orders/' + order.id;
