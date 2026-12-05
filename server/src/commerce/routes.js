@@ -8,8 +8,7 @@ import { Product } from '../models/Product.js';
 import { legacyPhotoFields, optionalPhotoFields } from '../../../shared/product-personalization.mjs';
 import { photoEditFingerprint } from './product-photos.js';
 import { productEngravingRoutes, adminProductEngravingRoutes } from '../product-engraving/routes.js';
-import { isEngravingKind, UPFRONT_ENGRAVING_POLICY } from '../../../shared/engraving/definitions.mjs';
-import { initialPaymentGroups } from './payment-groups.js';
+import { isEngravingKind } from '../../../shared/engraving/definitions.mjs';
 import { engravingCollectionAllowed } from '../engraving/payment-policy.js';
 import { engravingRoutes, adminEngravingRoutes } from '../engraving/routes.js';
 import { whatsappQuotation } from './whatsapp-quotation.js';
@@ -35,12 +34,12 @@ import { addOnSelections, discoverSignatureExtras, extrasDiscoveryInput, publicE
 import { displayProductFilter } from '../catalog/product-policy.js';
 import { collectionFilter } from '../catalog/commercial-collection.js';
 import { readCart, cartResponse, addCartItem, updateCartQuantity, updateCartAddOns, removeCartItem, clearCart, mergeGuestCart } from './cart.js';
-import { checkoutQuote, previewManualCheckout, validateCheckoutDiscount, prepareCheckout, placeOrder, normalizePhone, presentOrder, getOwnedOrder, changeOrderState, confirmOrderDelivery, orderFiles, findOwnedCheckoutSubmission } from './orders.js';
+import { quoteForPreparedPayment, previewManualCheckout, validateCheckoutDiscount, prepareCheckout, placeOrder, normalizePhone, presentOrder, getOwnedOrder, changeOrderState, confirmOrderDelivery, orderFiles, findOwnedCheckoutSubmission } from './orders.js';
 import { GOVERNORATES, shippingForGovernorate } from './promotions.js';
 import ShippingConfig from '../models/ShippingConfig.js';
 
 import { openPrivateUpload } from './uploads.js';
-import { commerceError } from './errors.js';
+import { commerceError, orderCancellationUnavailable } from './errors.js';
 import { publicConfigurationRoutes } from './configuration.routes.js';
 import uploadsRouter from './uploads.routes.js';
 import { captureAction, currentConsent, monetaryParameters, ownedPurchaseReceipt } from '../tracking/service.js';
@@ -240,10 +239,10 @@ commerceRoutes.post('/checkout/payments', checkoutLimit, async (req, res) => {
   // Preparing instructions may not overwrite a newer payment-method/cart quote.
   // The UI obtains the current authoritative quote first; the transaction below
   // fences it again before creating any transfer instruction.
-  const quote = await checkoutQuote(req.commerceOwner, input, { userId: req.user?._id });
+  const quote = await quoteForPreparedPayment(req.commerceOwner, input, req.user?._id);
   if (input.expectedFingerprint && input.expectedFingerprint !== quote.fingerprint)
     throw commerceError(409, 'CHECKOUT_CHANGED', 'Your checkout changed before transfer details could be prepared. Check your current total.');
-  const payment = await prepareCheckoutPayment(req.commerceOwner, input.checkoutKey, quote.fingerprint, initialPaymentGroups(quote.cart.items, quote.totals, input.paymentMethod, UPFRONT_ENGRAVING_POLICY), input.pendingExtrasAcknowledgedFingerprint);
+  const payment = await prepareCheckoutPayment(req.commerceOwner, input.checkoutKey, quote.fingerprint, quote.paymentGroups, input.pendingExtrasAcknowledgedFingerprint);
   res.json({ ok: true, data: { payment } });
 });
 commerceRoutes.post('/checkout/payments/:checkoutKey/proof', checkoutLimit, async (req, res) => {
@@ -284,8 +283,8 @@ commerceRoutes.get('/orders/:id', async (req, res) => {
   const order = await getOwnedOrder(id.parse(req.params.id), req.commerceOwner);
   res.json({ ok: true, data: { order: { ...presentOrder(order), accounting: await orderAccounting(order) }, tracking: await optionalPurchaseReceipt(order, req) } });
 });
-commerceRoutes.post('/orders/:id/accounting', async (req, res) => { const order = await mutateOrderAccounting(id.parse(req.params.id), req.commerceOwner, accountingInput.parse(req.body), req.user); res.json({ ok: true, data: { order: { ...presentOrder(order), accounting: await orderAccounting(order) } } }); });
-commerceRoutes.post('/orders/:id/cancel', async (req, res) => { const input = z.object({ revision: states.shape.revision, reason: states.shape.reason }).strict().parse(req.body); const record = await getOwnedOrder(id.parse(req.params.id), req.commerceOwner); const order = [1, 2].includes(record.accountingVersion) ? presentOrder(await mutateOrderAccounting(record._id, req.commerceOwner, { ...input, action: 'request_cancel' }, req.user)) : await changeOrderState(record._id, req.commerceOwner, { ...input, fulfillmentState: 'cancelled' }, req.user); res.json({ ok: true, data: { order } }); });
+commerceRoutes.post('/orders/:id/accounting', async (req, res) => { if (req.body?.action === 'request_cancel') throw orderCancellationUnavailable(); const order = await mutateOrderAccounting(id.parse(req.params.id), req.commerceOwner, accountingInput.parse(req.body), req.user); res.json({ ok: true, data: { order: { ...presentOrder(order), accounting: await orderAccounting(order) } } }); });
+commerceRoutes.post('/orders/:id/cancel', () => { throw orderCancellationUnavailable(); });
 
 commerceRoutes.get('/product-photos/cart/:lineId', async (req, res) => {
   const cart = await readCart(req.commerceOwner), line = cart?.items.find(item => item.id === uuid.parse(req.params.lineId) && item.kind === 'product' && !item.productEngraving);

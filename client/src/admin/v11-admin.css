@@ -28,7 +28,9 @@
 .v11-order-table table { min-width: 790px; width: 100%; border-collapse: collapse; }
 .v11-order-table th { text-align: left; padding: 14px 12px; color: #80675f; font-size: .73rem; text-transform: uppercase; letter-spacing: .055em; background: #fdfaf9; }
 .v11-order-table td { padding: 17px 12px; border-top: 1px solid #f0e7e3; vertical-align: middle; font-size: .86rem; }
-.v11-order-table tbody tr:hover { background: #fffcfa; }
+@media (hover: hover) and (pointer: fine) {
+  .v11-order-table tbody tr:hover { background: #fffcfa; }
+}
 .v11-order-table th:last-child, .v11-order-table td:last-child { text-align: right; }
 .v11-order-table .owner-open-order { white-space: nowrap; }
 /* Order detail: items and customer/payment information occupy distinct sections. */
@@ -76,7 +78,9 @@ dialog.v11-private-proof { position: fixed; inset: 0; margin: auto; max-width: m
 /* Product editor: information and pricing remain visible alongside imagery. */
 .v11-editor-shortcuts { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
 .v11-editor-shortcuts a { display: inline-flex; align-items: center; border: 1px solid #eadbd4; border-radius: 40px; background: #fff; padding: 9px 16px; font-size: .84rem; text-decoration: none; }
-.v11-editor-shortcuts a:hover { background: #f9f1ed; }
+@media (hover: hover) and (pointer: fine) {
+  .v11-editor-shortcuts a:hover { background: #f9f1ed; }
+}
 .admin-shell .admin-product-form { max-width: none; }
 .admin-product-form > .admin-form-fields { display: grid; grid-template-columns: repeat(12,minmax(0,1fr)); align-items: start; gap: 18px 22px; }
 .admin-product-form > .admin-form-fields > * { grid-column: 1 / -1; min-width: 0; }
@@ -96,9 +100,14 @@ dialog.v11-private-proof { position: fixed; inset: 0; margin: auto; max-width: m
 .v11-discount-editor .commerce-editor { max-width: none; }
 .v11-discount-main { padding: 14px 0; }
 .v11-discount-main > h3 { margin: 0 0 18px; }
-.v11-discount-eligibility { border: 1px solid #eadbd4; border-radius: 12px; padding: 0 16px; margin-top: 16px; }
+.v11-discount-eligibility { border: 1px solid var(--tw-border); border-radius: 12px; padding: 16px; margin-top: 16px; }
 .v11-discount-eligibility summary { cursor: pointer; min-height: 52px; display: flex; align-items: center; font-weight: 600; }
-.v11-discount-eligibility > *:not(summary) { margin-top: 10px; }
+.v11-discount-eligibility > h3 { margin: 0 0 14px; }
+.v11-discount-eligibility > p { margin-block: 12px; color: var(--tw-secondary); }
+.discount-family-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 4px 16px; border: 0; padding: 0; margin: 14px 0; min-width: 0; }
+.discount-family-options legend { font-weight: 600; }
+.v11-discount-eligibility .discount-family-options > label { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 10px; min-height: 44px; }
+.v11-discount-eligibility .discount-family-options input { width: 18px; height: 18px; flex: none; accent-color: var(--tw-button); }
 /* Existing Gift Box component and engraving editors gain the same spacing language. */
 .admin-shell .gb-settings { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,350px),1fr)); gap: 16px; align-items: start; }
 .admin-shell .gb-component-card { min-width: 0; }

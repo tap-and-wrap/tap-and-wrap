@@ -287,15 +287,15 @@ test('mixed cart requotes current saved prices once and invalid settings produce
   assert.equal(cart(await browser.request('/cart', { method: 'DELETE' })).items.length, 0);
 });
 
-test('gift value is excluded from discount thresholds, eligibility and percentage allocations', async () => {
+test('Gift Box Builder value counts toward unrestricted thresholds and savings on actual cart quotes', async () => {
   const browser = client(); await add(browser, { productId: String(product._id), quantity: 1 }); await add(browser);
   const quoted = await quoteCart((await Cart.findOne().lean()).owner);
   const discount = { _id: new mongoose.Types.ObjectId(), name: 'Synthetic ten percent', code: 'TEST', active: true, kind: 'percentage', value: 1000,
     minimumSubtotalPiastres: 0, productIds: [], categoryIds: [], stackWithBundles: true };
   const result = evaluatePromotions(quoted.items, [], discount);
-  assert.equal(result.subtotalPiastres, 111000); assert.equal(result.discountPiastres, 1200); assert.equal(result.totalPiastres, 109800);
-  assert.throws(() => evaluatePromotions(quoted.items, [], { ...discount, minimumSubtotalPiastres: 20000 }), { code: 'DISCOUNT_MINIMUM' });
-  assert.throws(() => evaluatePromotions(quoted.items.filter(item => item.kind === 'gift_box_v2'), [], discount), { code: 'DISCOUNT_INELIGIBLE' });
+  assert.equal(result.subtotalPiastres, 111000); assert.equal(result.discountPiastres, 11100); assert.equal(result.totalPiastres, 99900);
+  assert.equal(evaluatePromotions(quoted.items, [], { ...discount, minimumSubtotalPiastres: 20000 }).qualifyingSubtotalPiastres, 111000);
+  assert.equal(evaluatePromotions(quoted.items.filter(item => item.kind === 'gift_box_v2'), [], discount).discountPiastres, 9900);
 });
 
 test('verified guest merge keeps different configurations and private messages scoped to the receiving account', async () => {

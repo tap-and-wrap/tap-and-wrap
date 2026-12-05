@@ -240,29 +240,31 @@ test('expanded extras use real discovery, cart revisions, pending checkout and o
     const olderClient = await post(context, '/commerce/checkout/payments', { ...transfer, expectedFingerprint: transferQuote.fingerprint });
     expect(olderClient.status()).toBe(409);
     expect((await olderClient.json()).error.code).toBe('PENDING_EXTRA_ACKNOWLEDGEMENT_REQUIRED');
+    const payments = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && request.url().endsWith('/checkout/payments')) payments.push(request.url());
+    });
     await page.goto('/checkout');
     await page.getByLabel(/^Full name/).fill('Synthetic checkout name');
     await page.getByLabel(/^Phone number/).fill('01012345678');
     await page.getByLabel(/^Governorate/).selectOption('cairo');
     await page.getByLabel(/^City \/ Area/).fill('Synthetic city');
     await page.getByLabel(/^Street address/).fill('Synthetic checkout address');
-    const acknowledge = page.getByRole('button', { name: 'Confirm pending charges' });
-    await expect(acknowledge).toBeEnabled();
     const submit = page.getByRole('button', { name: 'Place Order', exact: true });
-    await expect(submit).toBeDisabled();
-    await acknowledge.click();
+    await expect(page.getByText(/By placing your order, you acknowledge these charges are pending/i)).toBeVisible();
+    await expect(submit).toBeEnabled();
     // Capture the summary and disclosure with form inputs redacted from evidence.
     await page.getByText('Extras awaiting price confirmation', { exact: true }).click();
     await screenshot(page, 'pending-checkout-summary', [390, 1440], page.locator('.commerce-checkout-layout > .commerce-summary'));
     await screenshot(page, 'pending-checkout-consent', [390, 1440], page.locator('.commerce-payment'));
-    for (const width of [390, 1440]) {
-      await page.setViewportSize({ width, height: 940 });
-      await page.locator('.checkout-instapay').screenshot({ path: info.outputPath(`manual-proof-selected-${width}.png`), animations: 'disabled', style: '.checkout-transfer-card bdi { visibility: hidden !important; }' });
-    }
     expect(payments).toHaveLength(0);
     const placed = page.waitForResponse(r => r.url().endsWith('/commerce/orders') && r.request().method() === 'POST');
     await submit.click();
-    const order = (await data(await placed)).order;
+    const placedResponse = await placed;
+    const body = placedResponse.request().postDataJSON();
+    expect(body.manualCheckout.version).toBe(2);
+    expect(body.pendingExtrasAcknowledgedFingerprint).toBe(body.manualCheckout.fingerprint);
+    const order = (await data(placedResponse)).order;
     expect(order.totals.totalPiastres).toBe(400000);
     const operator = await admin.newPage();
     await operator.setViewportSize({ width: 390, height: 940 });
@@ -349,6 +351,8 @@ test('manual InstaPay reprices boxes and discounts without issuing references', 
     await expect(page.getByRole('button', { name: 'Copy transfer amount' })).toHaveText('EGP 2,660.00');
     await expect(page.getByRole('button', { name: 'Copy transfer destination' })).toBeVisible();
     const sender = page.getByLabel('Transfer sender name');
+    await expect(sender).toHaveJSProperty('required', true);
+    await expect(page.getByRole('button', { name: /^InstaPay: Choose screenshot/i })).toHaveAccessibleDescription(/Transaction screenshot.*required/i);
     await sender.fill('Fixture guest sender');
     await chooseImageFiles(page, page, /^InstaPay: Choose screenshot/i, {
       name: 'guest-proof-before-address.png', mimeType: 'image/png',
@@ -364,10 +368,18 @@ test('manual InstaPay reprices boxes and discounts without issuing references', 
     await expect(sender).toHaveValue('Fixture guest sender');
     await expect(page.getByText('guest-proof-before-address.png')).toBeVisible();
     await page.getByRole('button', { name: 'Remove screenshot' }).click();
+    const spacing = [];
     for (const width of [320, 390, 440, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 940 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const inputBounds = await sender.boundingBox();
+      const proofLabel = await page.locator('.checkout-manual-proof .checkout-proof-label').boundingBox();
+      const gap = proofLabel.y - inputBounds.y - inputBounds.height;
+      expect(gap).toBeGreaterThanOrEqual(20);
+      expect(gap).toBeLessThanOrEqual(24);
+      spacing.push({ width, gap });
     }
+    await info.attach('instapay-required-field-spacing', { body: JSON.stringify(spacing), contentType: 'application/json' });
     await capture('.checkout-pending-charges', 'pending-charge-disclosure');
     async function applyCode() {
       const input = page.getByRole('textbox', { name: 'Discount code', exact: true });
@@ -378,7 +390,7 @@ test('manual InstaPay reprices boxes and discounts without issuing references', 
       return data(await response);
     }
     const rejected = await applyCode();
-    expect(rejected.rejection).toMatchObject({ code: 'DISCOUNT_MINIMUM', qualifyingSubtotalPiastres: 200000, baseVerified: true });
+    expect(rejected.rejection).toMatchObject({ code: 'DISCOUNT_MINIMUM', qualifyingSubtotalPiastres: 266000, baseVerified: true });
     await expect(amount).toHaveText('EGP 2,660.00');
     await capture('.commerce-summary', 'checkout-rejected-discount');
     async function increase(total) {
@@ -403,11 +415,11 @@ test('manual InstaPay reprices boxes and discounts without issuing references', 
       await expect(amount).toHaveText(total);
     }
     await increase('EGP 5,320.00');
-    expect((await applyCode()).totals.totalPiastres).toBe(492000);
-    await expect(amount).toHaveText('EGP 4,920.00');
+    expect((await applyCode()).totals).toMatchObject({ totalPiastres: 478800, discountPiastres: 53200 });
+    await expect(amount).toHaveText('EGP 4,788.00');
     const savings = page.locator('.checkout-discount-chip .checkout-discount-savings');
     const discountLine = page.locator('dl .checkout-discount-savings');
-    await expect(savings).toHaveText(/EGP\s+400.00 saved/);
+    await expect(savings).toHaveText(/EGP\s+532\.00 saved/);
     await expect(savings).toHaveCSS('color', 'rgb(47, 107, 74)');
     await expect(discountLine).toHaveCSS('color', 'rgb(47, 107, 74)');
     await page.locator('.checkout-pending-items summary').click();
@@ -423,13 +435,13 @@ test('manual InstaPay reprices boxes and discounts without issuing references', 
     await expect(amount).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Place Order', exact: true })).toBeDisabled();
     await applyCode();
-    await expect(amount).toHaveText('EGP 4,920.00');
+    await expect(amount).toHaveText('EGP 4,788.00');
     await page.getByRole('button', { name: 'Remove screenshot' }).click();
     await page.getByRole('button', { name: 'Remove code' }).click();
     await expect(amount).toHaveText('EGP 5,320.00');
     await increase('EGP 7,980.00');
-    expect((await applyCode()).totals.totalPiastres).toBe(738000);
-    await expect(amount).toHaveText('EGP 7,380.00');
+    expect((await applyCode()).totals).toMatchObject({ totalPiastres: 718200, discountPiastres: 79800 });
+    await expect(amount).toHaveText('EGP 7,182.00');
     await page.getByRole('radio', { name: 'Cash on Delivery' }).check();
     await expect(amount).toHaveCount(0);
     await capture('.commerce-summary', 'checkout-cod');

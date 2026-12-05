@@ -1,3 +1,4 @@
+import { discountEligibility } from '../../../shared/discount-eligibility.mjs';
 import { isEngravingKind } from '../../../shared/engraving/definitions.mjs';
 import mongoose from 'mongoose';
 import DiscountCode from '../models/DiscountCode.js';
@@ -47,45 +48,80 @@ function configuredDiscount(amount, kind, value) {
   return Math.min(amount, kind === 'percentage' ? percentage(amount, value) : value);
 }
 
-export function evaluatePromotions(lines, _retiredRules = [], discount = null, { userId = null, now = new Date(), customerRedemptionCount = 0 } = {}) {
+function matchingTarget(discount, productId, categories) {
+  return discount.productIds?.some(id => String(id) === String(productId))
+    || discount.categoryIds?.some(id => categories.some(categoryId => String(categoryId) === String(id)));
+}
+
+function eligibleAmount(line, kind, total, discount, legacy) {
+  const hasTargets = discount.productIds?.length || discount.categoryIds?.length;
+  const base = line.promotionalUnitPricePiastres ?? line.unitPricePiastres;
+  if (!Number.isSafeInteger(base) || base < 0 || base > line.unitPricePiastres)
+    throw configurationError('The cart contains invalid promotion prices.', 'PRICING_INVALID');
+  const matchHost = !hasTargets || kind === 'product' && matchingTarget(discount, line.productId,
+    [line.categoryId, line.subcategoryId, ...(line.categoryIds || [])].filter(Boolean));
+  if (legacy) return kind === 'product' && matchHost ? base * line.quantity : 0;
+  if (discountEligibility(discount) === 'all' && !hasTargets && !discount.itemFamilies?.length) return total;
+
+  const families = discount.itemFamilies || [];
+  if (!families.length && !hasTargets) return 0;
+  const family = kind === 'product' ? line.commercialCollection || 'other' : isEngravingKind(kind) ? 'engraving' : kind;
+  let amount = matchHost && (!families.length || families.includes(family)) ? base * line.quantity : 0;
+  if (!families.includes('extras')) return amount;
+
+  const extras = total - base * line.quantity;
+  if (!hasTargets) return safeSum(amount, extras);
+  for (const extra of line.addOnItems || []) {
+    if (extra.priceState === 'pending' || extra.kind !== 'product') continue;
+    const claim = line.inventoryClaims?.find(item => item.kind === 'product' && String(item.id) === String(extra.id)
+      && (item.variantKey ?? null) === (extra.variantKey ?? null) && item.categoryIds);
+    if (matchingTarget(discount, extra.id, claim?.categoryIds || []))
+      amount = safeSum(amount, extra.unitPricePiastres * extra.quantity);
+  }
+  if (amount > total) throw configurationError('The cart contains invalid promotion prices.', 'PRICING_INVALID');
+  return amount;
+}
+
+export function evaluatePromotions(lines, _retiredRules = [], discount = null, { userId = null, now = new Date(), customerRedemptionCount = 0, legacy = false } = {}) {
   if (!Array.isArray(lines) || lines.length > 100) throw configurationError('A bounded cart is required.', 'PRICING_INVALID');
-  let subtotalPiastres = 0, productSubtotalPiastres = 0;
-  const available = lines.map((line) => {
+  let subtotalPiastres = 0, qualifyingSubtotalPiastres = 0, engravingEligible = 0, legacyMinimum = 0;
+  for (const line of lines) {
     const kind = cartLineKind(line);
-    if (!Number.isSafeInteger(line.quantity) || line.quantity < 1 || line.quantity > 99 || !Number.isSafeInteger(line.unitPricePiastres) || line.unitPricePiastres < 0 || (line.lineTotalPiastres !== undefined && line.lineTotalPiastres !== line.quantity * line.unitPricePiastres)) throw configurationError('The cart contains invalid prices or quantities.', 'PRICING_INVALID');
-    subtotalPiastres = safeSum(subtotalPiastres, line.quantity * line.unitPricePiastres);
-    if (kind === 'gift_box_v2' || isEngravingKind(kind)) return null;
-    const discountable = line.promotionalUnitPricePiastres ?? line.unitPricePiastres;
-    if (!Number.isSafeInteger(discountable) || discountable < 0 || discountable > line.unitPricePiastres)
-      throw configurationError('The cart contains invalid promotion prices.', 'PRICING_INVALID');
-    productSubtotalPiastres = safeSum(productSubtotalPiastres, line.quantity * discountable);
-    return { line, discountable };
-  }).filter(Boolean);
-  let discountPiastres = 0;
+    const total = line.quantity * line.unitPricePiastres;
+    if (!Number.isSafeInteger(line.quantity) || line.quantity < 1 || line.quantity > 99 || !Number.isSafeInteger(line.unitPricePiastres) || line.unitPricePiastres < 0 || (line.lineTotalPiastres !== undefined && line.lineTotalPiastres !== total))
+      throw configurationError('The cart contains invalid prices or quantities.', 'PRICING_INVALID');
+    subtotalPiastres = safeSum(subtotalPiastres, total);
+    if (!discount) continue;
+    const eligible = eligibleAmount(line, kind, total, discount, legacy);
+    qualifyingSubtotalPiastres = safeSum(qualifyingSubtotalPiastres, eligible);
+    if (isEngravingKind(kind)) engravingEligible = safeSum(engravingEligible, eligible);
+    if (legacy && kind === 'product') legacyMinimum = safeSum(legacyMinimum, line.quantity * (line.promotionalUnitPricePiastres ?? line.unitPricePiastres));
+  }
+  let discountPiastres = 0, engravingDiscountPiastres = 0;
   const applied = [];
   // Bundle rules are retired. The positional argument remains for historical callers.
   if (discount) {
     if (!validDates(discount, now) || (discount.usageLimit !== null && discount.usageLimit !== undefined && discount.usedCount >= discount.usageLimit)) throw configurationError('This discount code is not available.', 'DISCOUNT_UNAVAILABLE', 409);
     if (discount.authenticatedOnly && !userId) throw configurationError('Sign in to use this discount code.', 'DISCOUNT_ACCOUNT_REQUIRED', 409);
     if (discount.perCustomerLimit && customerRedemptionCount >= discount.perCustomerLimit) throw configurationError('Your discount-code usage limit has been reached.', 'DISCOUNT_UNAVAILABLE', 409);
-    if (productSubtotalPiastres < discount.minimumSubtotalPiastres)
+    const minimumBasis = legacy ? legacyMinimum : qualifyingSubtotalPiastres;
+    if (minimumBasis < discount.minimumSubtotalPiastres)
       throw Object.assign(configurationError('The cart does not meet this code’s minimum subtotal.', 'DISCOUNT_MINIMUM', 409), {
-        minimumSubtotalPiastres: discount.minimumSubtotalPiastres,
-        qualifyingSubtotalPiastres: productSubtotalPiastres,
+        minimumSubtotalPiastres: discount.minimumSubtotalPiastres, qualifyingSubtotalPiastres: minimumBasis,
       });
-    const eligible = available.filter(({ line }) => (!discount.productIds?.length && !discount.categoryIds?.length) || discount.productIds?.some((id) => String(id) === String(line.productId)) || discount.categoryIds?.some((id) => [line.categoryId, line.subcategoryId, ...(line.categoryIds || [])].filter(Boolean).some((categoryId) => String(categoryId) === String(id))));
-    const eligibleSubtotal = eligible.reduce((total, entry) => safeSum(total, entry.line.quantity * entry.discountable), 0);
-    if (!eligibleSubtotal) throw configurationError('This code does not apply to the current cart.', 'DISCOUNT_INELIGIBLE', 409);
-    let amount = configuredDiscount(eligibleSubtotal, discount.kind, discount.value);
-    if (discount.maximumDiscountPiastres !== null && discount.maximumDiscountPiastres !== undefined) amount = Math.min(amount, discount.maximumDiscountPiastres);
-    discountPiastres = safeSum(discountPiastres, amount);
-    applied.push({ kind: 'discount', id: String(discount._id), name: discount.name, code: discount.code, discountPiastres: amount });
+    if (!qualifyingSubtotalPiastres) throw configurationError('This code does not apply to the current cart.', 'DISCOUNT_INELIGIBLE', 409);
+    discountPiastres = configuredDiscount(qualifyingSubtotalPiastres, discount.kind, discount.value);
+    if (discount.maximumDiscountPiastres != null) discountPiastres = Math.min(discountPiastres, discount.maximumDiscountPiastres);
+    // Split the actual capped discount by eligible scope. Merchandise gets
+    // the remainder, so the two integer obligations always reconcile exactly.
+    engravingDiscountPiastres = Number(BigInt(discountPiastres) * BigInt(engravingEligible) / BigInt(qualifyingSubtotalPiastres));
+    applied.push({ kind: 'discount', id: String(discount._id), name: discount.name, code: discount.code, discountPiastres });
   }
-  discountPiastres = Math.min(productSubtotalPiastres, discountPiastres);
-  return { subtotalPiastres, discountPiastres, totalPiastres: subtotalPiastres - discountPiastres, applied };
+  return { subtotalPiastres, discountPiastres, totalPiastres: subtotalPiastres - discountPiastres, applied,
+    ...(discount ? { qualifyingSubtotalPiastres } : {}), ...(engravingDiscountPiastres ? { engravingDiscountPiastres } : {}) };
 }
 
-export async function calculatePromotions(lines, { code, session, userId, customerRedemptionCount = 0, now = new Date() } = {}) {
+export async function calculatePromotions(lines, { code, session, userId, customerRedemptionCount = 0, now = new Date(), legacy = false } = {}) {
   let discount = null;
   if (code !== undefined && code !== null && code !== '') {
     if (typeof code !== 'string' || !/^[A-Z0-9][A-Z0-9_-]{2,39}$/i.test(code.trim())) throw configurationError('Enter a valid discount code.', 'DISCOUNT_INVALID');
@@ -99,7 +135,7 @@ export async function calculatePromotions(lines, { code, session, userId, custom
       customerRedemptionCount = await redemptions;
     }
   }
-  return evaluatePromotions(lines, [], discount, { userId, now, customerRedemptionCount });
+  return evaluatePromotions(lines, [], discount, { userId, now, customerRedemptionCount, legacy });
 }
 
 export async function claimDiscountRedemption(discountId, { session, userId, redemptionCount = 0, now = new Date() } = {}) {

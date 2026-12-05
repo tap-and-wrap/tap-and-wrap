@@ -11,7 +11,7 @@ import { DiscountRedemption } from '../models/DiscountRedemption.js';
 import DiscountCode from '../models/DiscountCode.js';
 import { env } from '../config/env.js';
 import { assertDatabaseWriteAllowed } from '../config/database-safety.js';
-import { commerceError, checkedMoney } from './errors.js';
+import { commerceError, checkedMoney, orderCancellationUnavailable } from './errors.js';
 import { fingerprint } from './pricing.js';
 import { retainUploads, validateUploadReferences } from './uploads.js';
 import { restockInventory } from './inventory.js';
@@ -65,7 +65,8 @@ export async function orderAccounting(order, { admin = false, session } = {}) {
 // Settlement retries additionally have an immutable operation key and global bank-reference fence.
 export async function mutateOrderAccounting(id, owner, input, actor) {
   const admin = actor?.role === 'admin';
-  if (!admin && !['accept_charge', 'submit_proof', 'request_cancel'].includes(input.action)) throw commerceError(403, 'ADMIN_REQUIRED', 'Administrator action required.');
+  if (input.action === 'request_cancel') throw orderCancellationUnavailable();
+  if (!admin && !['accept_charge', 'submit_proof'].includes(input.action)) throw commerceError(403, 'ADMIN_REQUIRED', 'Administrator action required.');
   let result;
   assertDatabaseWriteAllowed(Order.db, env);
   const session = await mongoose.startSession();
@@ -85,7 +86,6 @@ export async function mutateOrderAccounting(id, owner, input, actor) {
           result = order.toObject(); return;
         }
       }
-      if (input.action === 'request_cancel' && order.cancellationRequestedAt) { result = order.toObject(); return; }
       if (groupedOrder(order) && input.action === 'submit_proof' && order.proofHistory.some(entry => String(entry.uploadId) === input.uploadId && entry.scope !== input.scope)) fail('This proof already belongs to another payment obligation.');
       if (input.action === 'submit_proof' && order.proofHistory.some(entry => String(entry.uploadId) === input.uploadId)) { result = order.toObject(); return; }
       const pendingAction = input.action.startsWith('pending_');
@@ -250,9 +250,6 @@ export async function mutateOrderAccounting(id, owner, input, actor) {
         } else order.paymentState = input.action === 'refund' && allocations.some(part => part.scope === 'merchandise') && net === 0 ? 'refunded' : net >= financial.merchandisePayablePiastres ? 'paid' : net > 0 ? 'partially_paid' : order.paymentState;
         if (input.action === 'collection') { order.proofReviewRequired = false; if (groupProof) order.proofHistory.push({uploadId:groupProof.uploadId, scope:input.scope, state:'verified', at:now}); }
         event = input.action === 'refund' ? 'refund_recorded' : 'payment_confirmed';
-      } else if (input.action === 'request_cancel') {
-        if (!['received', 'confirmed'].includes(order.fulfillmentState)) fail('Contact the store to review cancellation or return after preparation begins.');
-        order.cancellationRequestedAt ||= now; event = 'cancellation_requested';
       } else if (input.action === 'cancel') {
         if (groupedOrder(order) && order.merchandiseFulfillment && !['received','confirmed','preparing'].includes(order.merchandiseFulfillment)) fail('Dispatched merchandise requires delivery/return reconciliation.');
         if (!['received', 'confirmed', 'preparing'].includes(order.fulfillmentState)) fail('Dispatched orders need delivery/return reconciliation.');

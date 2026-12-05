@@ -162,7 +162,7 @@ test('F13 rejected proof presents only an explicit public explanation and never 
   const value = { _id: new mongoose.Types.ObjectId(), customer: {}, lines: [], totals: {}, revision: 1, paymentMethod: 'instapay', paymentState: 'rejected', fulfillmentState: 'received',
     history: [{ event: 'state_changed', to: { paymentState: 'rejected' }, publicReason: 'Please contact the store.', internalNote: 'Sensitive operational detail' }] };
   const dto = presentOrder(value); assert.equal(dto.paymentAttention.publicReason, 'Please contact the store.'); assert.equal(dto.paymentAttention.receiptReplacementEnabled, false);
-  assert.equal(JSON.stringify(dto).includes('Sensitive operational detail'), false); assert.equal(dto.canCancel, true);
+  assert.equal(JSON.stringify(dto).includes('Sensitive operational detail'), false); assert.equal(dto.canCancel, false);
   assert.throws(() => validateOrderTransition(value, { revision: 1, paymentState: 'paid' }, { admin: true }), { code: 'INVALID_PAYMENT_TRANSITION' });
   assert.throws(() => validateOrderTransition(value, { revision: 1, fulfillmentState: 'confirmed' }, { admin: true }), { code: 'PAYMENT_VERIFICATION_REQUIRED' });
   assert.equal(validateOrderTransition(value, { revision: 1, fulfillmentState: 'cancelled' }, { admin: true }).fulfillmentState, 'cancelled');

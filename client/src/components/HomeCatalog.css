@@ -77,7 +77,9 @@
   border:1px solid var(--tw-border);border-radius:50%;background:var(--tw-surface);
   color:var(--tw-button);cursor:pointer;touch-action:manipulation
 }
-.studio-carousel-arrow:hover:not(:disabled){background:var(--tw-blush);border-color:var(--tw-control-border)}
+@media (hover: hover) and (pointer: fine) {
+  .studio-carousel-arrow:hover:not(:disabled){background:var(--tw-blush);border-color:var(--tw-control-border)}
+}
 .studio-carousel-arrow:disabled{opacity:.45;cursor:default}
 .studio-reviews {border-top:1px solid var(--tw-border);margin-top:clamp(24px,4vw,48px);padding-top:clamp(26px,4vw,48px)}
 .business-review-stat {display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-block:0 22px}

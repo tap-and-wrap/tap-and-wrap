@@ -2,7 +2,7 @@ import { z } from 'zod';
 const objectId = z.string().regex(/^[a-f0-9]{24}$/i);
 export const accountingInput = z.object({
   revision: z.number().int().nonnegative(),
-  action: z.enum(['quote_charge', 'accept_charge', 'submit_proof', 'reject_proof', 'collection', 'refund', 'request_cancel', 'cancel', 'inventory_return', 'release_discount', 'pending_offer', 'pending_accept', 'pending_remove', 'pending_expire', 'pending_reacquire']),
+  action: z.enum(['quote_charge', 'accept_charge', 'submit_proof', 'reject_proof', 'collection', 'refund', 'cancel', 'inventory_return', 'release_discount', 'pending_offer', 'pending_accept', 'pending_remove', 'pending_expire', 'pending_reacquire']),
   chargeId: z.string().max(80).optional(), kind: z.enum(['shipping', 'addon']).optional(), label: z.string().trim().min(2).max(120).optional(),
   unitPricePiastres: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
   quotationVersion: z.number().int().positive().optional(),

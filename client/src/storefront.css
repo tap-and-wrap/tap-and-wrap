@@ -27,7 +27,9 @@
 .site-footer .footer-information a { min-height: 32px; line-height:1.35; padding-block:4px; }
 .site-footer .footer-social-links { display: flex; flex-direction: row; gap: 12px; flex-wrap: wrap; }
 .site-footer .footer-social-links a { display: inline-flex; width: 44px; min-height: 44px; align-items: center; justify-content: center; border: 1px solid var(--tw-rose-dark); border-radius: 50%; color: var(--tw-rose-dark); }
-.site-footer .footer-social-links a:hover { background: var(--tw-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .site-footer .footer-social-links a:hover { background: var(--tw-soft); }
+}
 .footer-contact-pending { margin: 0; color: var(--tw-muted); font-size: .8rem; max-width: 250px; }
 .site-footer .footer-bottom { font-size: .75rem; line-height: 1.6; padding-top: 12px; }
 
@@ -42,9 +44,14 @@
   .site-header .desktop-navigation { display: block; justify-self: center; min-width: 0; }
   .desktop-navigation ul { display: flex; gap: clamp(10px, 1.4vw, 24px); align-items: center; list-style: none; margin: 0; padding: 0; }
   .desktop-navigation a { display: inline-flex; align-items: center; min-height: 44px; white-space: nowrap; font-size: .825rem; font-weight: 500; }
-  .desktop-navigation a:hover, .desktop-navigation a.active { color: var(--tw-rose-dark); }
+  @media (hover: hover) and (pointer: fine) {
+  .desktop-navigation a:hover { color: var(--tw-rose-dark); }
+}
+  .desktop-navigation a.active { color: var(--tw-rose-dark); }
   .header-signout { display: inline-flex; align-items: center; min-height: 44px; padding: 8px; border: 0; border-radius: 8px; background: transparent; color: var(--tw-ink); font-size: .75rem; white-space: nowrap; }
+  @media (hover: hover) and (pointer: fine) {
   .header-signout:hover { background: var(--tw-soft); }
+}
 
 
   .site-footer { grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr)); gap: 22px 34px; padding-top: 32px; }

@@ -444,11 +444,12 @@ test('ordinary personalization fields stay product-level and do not require temp
   expect(saved.body.customization.enabled).toBe(false);
 });
 
-test('customer order history shows approved totals, immutable text/options and revision-safe cancellation', async ({ page }) => {
+test('customer order history shows approved totals, immutable options and historical cancellation updates', async ({ page }) => {
   const order = structuredClone(commerceOrder);
   order.lines[0].personalization = { recipient_name: 'Alice', photos: ['710000000000000000000100'] };
   order.lines[0].customization = { templateName: 'Saved Gift Rules', selections: [{ groupLabel: 'Extras', optionLabel: 'Configured Card', quantity: 1 }], fields: { gift_message: 'Thinking of you' } };
   order.history.push({ at: '2026-10-08T13:00:00.000Z', event: 'state_changed', to: { fulfillmentState: 'confirmed', paymentState: 'unpaid' } });
+  order.history.push({ at: '2026-10-08T14:00:00.000Z', event: 'cancellation_requested' });
   const fixture = await mockCommerce(page, { role: 'customer', order });
   await page.goto('/my-orders');
   await expect(page.locator('.commerce-order-card strong')).toHaveText(/340/);
@@ -461,11 +462,11 @@ test('customer order history shows approved totals, immutable text/options and r
   await expect(page.getByText('710000000000000000000100', { exact: true })).toHaveCount(0);
   await page.getByText('Order updates', { exact: true }).click();
   await expect(page.getByText('confirmed · unpaid', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Cancel order', exact: true }).click();
-  await expect(page.getByRole('status').getByText('Cancellation request recorded. Review the latest order status.', { exact: true })).toBeVisible();
-  expect(fixture.calls.find((call) => call.path.endsWith('/cancel')).body).toEqual({ revision: 1 });
-  expect(fixture.state.order.fulfillmentState).toBe('cancelled');
-  await expect(page.locator('.order-status-chips').getByText('Cancelled', { exact: true })).toBeVisible();
+  await expect(page.getByText('cancellation requested', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Order help on WhatsApp' })).toHaveAttribute('href', /https:\/\/wa\.me\//);
+  await expect(page.getByRole('button', { name: /cancel order|request cancellation/i })).toHaveCount(0);
+  expect(fixture.calls.some(call => call.path.endsWith('/cancel'))).toBe(false);
+  expect(fixture.state.order.fulfillmentState).toBe('received');
 });
 
 test('successful customer login explicitly merges eligible guest cart items', async ({ page }) => {

@@ -8,7 +8,9 @@
    navigation links fall outside the root's scroll-padding area. */
 #main-content, .route-content h1, .route-content [id], .route-content .product-purchase-section { scroll-margin-top: calc(var(--site-header-height, 84px) + 24px); }
 .button.button-secondary, .button.button-outline { background: white; color: var(--tw-ink); border-color: var(--admin-control-border, var(--tw-control-border)); }
-.button.button-secondary:hover:not(:disabled), .button.button-outline:hover:not(:disabled) { background: var(--tw-bg); border-color: var(--tw-rose-dark); opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .button.button-secondary:hover:not(:disabled), .button.button-outline:hover:not(:disabled) { background: var(--tw-bg); border-color: var(--tw-rose-dark); opacity: 1; }
+}
 .button.button-secondary:disabled, .button.button-outline:disabled { background: #F1E8E4; border-color: #B2968C; color: var(--tw-ink); opacity: 1; cursor: not-allowed; }
 .commerce-page .button-primary:disabled, .product-purchase-button:disabled, .product-sticky-bar > .button:disabled { background: #E7D9D3; border-color: #B2968C; color: var(--tw-ink); opacity: 1; cursor: not-allowed; }
 .page-error-state { min-height: 55dvh; }
@@ -36,7 +38,9 @@
 .commerce-announcement { bottom: calc(20px + env(safe-area-inset-bottom)); pointer-events: auto; display: flex; align-items: center; gap: 12px; padding-right: 8px; }
 .commerce-announcement:empty { display: none; }
 .commerce-feedback-dismiss { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: white; font-size: 1.6rem; line-height: 1; cursor: pointer; }
-.commerce-feedback-dismiss:hover { background: rgb(255 255 255 / 12%); }
+@media (hover: hover) and (pointer: fine) {
+  .commerce-feedback-dismiss:hover { background: rgb(255 255 255 / 12%); }
+}
 .commerce-feedback-dismiss:focus-visible { outline: 2px solid white; outline-offset: -4px; }
 body:has(.product-sticky-bar) .commerce-announcement, body:has(.product-sticky-bar) .tracking-preferences { bottom: calc(var(--tw-purchase-bar-height) + 16px + env(safe-area-inset-bottom)); }
 body:has(.tracking-consent) .commerce-announcement { top: calc(var(--site-header-height, 84px) + 16px); bottom: auto; }

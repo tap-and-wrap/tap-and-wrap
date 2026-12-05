@@ -12,7 +12,10 @@
 .admin-notification-preview-list{list-style:none;margin:0;padding:8px 12px}
 .admin-notification-preview-list li+li{border-top:1px solid #f1e7e3}
 .admin-notification-preview-list a{display:block;padding:16px 12px;margin:4px 0;text-decoration:none;color:inherit;border-radius:8px}
-.admin-notification-preview-list a:hover,.admin-notification-preview-list a:focus-visible{background:#f7eeea}
+@media (hover: hover) and (pointer: fine) {
+  .admin-notification-preview-list a:hover{background:#f7eeea}
+}
+.admin-notification-preview-list a:focus-visible{background:#f7eeea}
 .admin-notification-preview-list a.is-unread{background:#fbf3ef;border-left:3px solid #b67f70;padding-left:9px}
 .admin-notification-preview-list a>span{display:block;font-size:12px;font-weight:600;line-height:1.5}
 .admin-notification-preview-list a small{display:block;margin-top:8px;font-size:10px;color:#80675f;line-height:1.5}

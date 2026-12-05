@@ -113,6 +113,29 @@ test('concurrent promotion/template edits allow one winner and a clear revision 
   }
 });
 
+test('discount eligibility requires explicit widening and preserves targeted codes through revisioned saves', async () => {
+  const item = await product('eligible-fixture');
+  const path = '/api/v1/admin/commerce/discounts';
+  const values = { code: 'V122FIXTURE', name: 'Restricted fixture', kind: 'fixed', value: 100 };
+  for (const eligibility of [{ eligibilityMode: 'restricted' }, { eligibilityMode: 'all', categoryIds: [main._id] },
+    { eligibilityMode: null }, { eligibilityMode: 'restricted', itemFamilies: ['invalid'] }]) {
+    assert.equal((await request(path, { method: 'POST', body: { ...values, ...eligibility } })).status, 400);
+  }
+  const created = await request(path, { method: 'POST', body: { ...values, productIds: [item._id] } });
+  assert.equal(created.status, 201);
+  const edit = `${path}/${created.data.discount._id}`;
+  assert.equal((await request(edit, { method: 'PATCH', body: { expectedRevision: 0, productIds: [] } })).status, 400);
+  const restricted = await request(edit, { method: 'PATCH', body: { expectedRevision: 0, eligibilityMode: 'restricted', itemFamilies: ['signature'] } });
+  assert.equal(restricted.status, 200);
+  assert.deepEqual(restricted.data.discount.productIds, [String(item._id)]);
+  assert.deepEqual(restricted.data.discount.itemFamilies, ['signature']);
+  const all = { eligibilityMode: 'all', productIds: [], itemFamilies: [] };
+  assert.equal((await request(edit, { method: 'PATCH', body: { ...all, expectedRevision: 0 } })).status, 409);
+  const widened = await request(edit, { method: 'PATCH', body: { ...all, expectedRevision: 1 } });
+  assert.equal(widened.status, 200);
+  assert.equal(widened.data.discount.eligibilityMode, 'all');
+});
+
 test('creating a revision fences its source so stale approved-template editors cannot create extra versions', async () => {
   const approved = await template('approved-revision-fence');
   const path = `/api/v1/admin/commerce/templates/${approved._id}`;

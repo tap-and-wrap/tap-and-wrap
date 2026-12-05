@@ -103,6 +103,7 @@ export async function quoteCartLine(line, owner, { session, context } = {}) {
     variantLabel: variant?.attributes?.map(attribute => `${attribute.name}: ${attribute.value}`).join(', ') || null,
     quantity: line.quantity, stockQuantityLimit: stock.mode === 'tracked' ? stock.quantity : null,
     maxQuantity: stock.mode === 'tracked' ? Math.min(99, stock.quantity) : 99, mainImageUrl: mediaUrlForKey(product.mainImageKey), unitPricePiastres,
+    commercialCollection: commercialCollection(product),
     ...(commercialCollection(product) === 'signature' && product.addOnMode !== 'none' ? { addOnHost: true } : {}),
     requiresPersonalization: product.personalization?.requiredBeforePurchase === true,
     personalizationDefinitions: definitions.map(field => ({ key: field.key, label: field.label, type: field.type, ...(field.photoSlot ? { photoSlot: true, instructions: field.instructions } : {}) })),
@@ -115,6 +116,6 @@ export async function quoteCartLine(line, owner, { session, context } = {}) {
   };
 }
 export function publicCartLine(quote) {
-  const { inventoryClaims, identity, priceVersion, customizationSnapshot, description, stockQuantityLimit, addOnFence, promotionalUnitPricePiastres, ...line } = quote;
+  const { inventoryClaims, identity, priceVersion, customizationSnapshot, description, stockQuantityLimit, addOnFence, promotionalUnitPricePiastres, commercialCollection, ...line } = quote;
   return { ...line, ...(line.addOnItems ? { addOnItems: line.addOnItems.map(publicExtraSnapshot) } : {}), customization: customizationSnapshot || line.customization };
 }

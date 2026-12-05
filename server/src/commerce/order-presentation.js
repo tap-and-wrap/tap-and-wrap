@@ -89,7 +89,7 @@ function giftBox(value, { admin }) {
   }
   return result;
 }
-function orderLine(line, { admin }) {
+function orderLine(line, { admin, charges }) {
   if (isEngravingKind(line.kind)) {
     if (!validEngravingLine(line)) return { kind: 'unsupported', name: 'Engraving details unavailable' };
     const saved = line.engraving, spec = saved.specification;
@@ -107,7 +107,16 @@ function orderLine(line, { admin }) {
   return { kind: 'product', ...pick(line, ['productId', 'name', 'slug', 'variantKey', 'variantLabel', 'sku', 'description', 'categoryId', 'subcategoryId', 'mainImageUrl', 'quantity', 'unitPricePiastres', 'lineTotalPiastres']),
     ...(admin && line.purchaseLineId ? { purchaseLineId: line.purchaseLineId } : {}),
     ...(Array.isArray(line.addOnItems) ? { baseUnitPricePiastres: line.baseUnitPricePiastres, addOnItems: line.addOnItems.map(extra =>
-      pick(extra, ['kind', 'id', 'name', 'variantKey', 'variantLabel', 'quantityPerBox', 'quantity', 'unitPricePiastres', 'priceState', 'imageUrl'])) } : {}),
+      {
+        const snapshot = pick(extra, ['kind', 'id', 'name', 'variantKey', 'variantLabel', 'quantityPerBox', 'quantity', 'unitPricePiastres', 'priceState', 'imageUrl']);
+        if (extra.priceState !== 'pending' || !line.purchaseLineId) return snapshot;
+        const charge = charges.find(charge => charge.kind === 'pending_merchandise'
+          && charge.merchandise?.hostLineId === line.purchaseLineId
+          && String(charge.merchandise.productId) === String(extra.id)
+          && (charge.merchandise.variantKey ?? null) === (extra.variantKey ?? null));
+        return charge ? { ...snapshot, resolution: { state: charge.state,
+          ...(charge.state === 'accepted' ? { unitPricePiastres: charge.unitPricePiastres } : {}) } } : snapshot;
+      }) } : {}),
     ...(line.photoPurchase ? { photoPurchase: pick(line.photoPurchase, ['contractVersion','mode','configurationVersion','collectionKey','slots']) } : {}), personalization: configuredValues(line.personalization), personalizationDefinitions: personalizationDefinitions(line.personalizationDefinitions), customization: customization(line.customization), ...(line.productEngraving ? { productEngraving: productEngravingSummary(line.productEngraving) } : {}) };
 }
 export function presentOrderHistory(history = [], { admin = false } = {}) {
@@ -132,7 +141,7 @@ export function presentOrder(order, { admin = false } = {}) {
     ...(order.checkoutPayment ? { checkoutPayment: { reference: order.checkoutPayment.reference, destination: order.checkoutPayment.destination, amountPiastres: order.checkoutPayment.amountPiastres, ...(admin ? { senderName: order.checkoutPayment.senderName } : {}) } } : {}),
     customer: pick(order.customer, ['name', 'email', 'phone', 'governorate', 'address', 'addressVersion', 'city', 'street', 'building', 'floor', 'apartment', 'notes']),
     ...(order.delivery ? { delivery: { ...pick(order.delivery, ['method', 'date']), state: order.deliveryConfirmedAt ? 'confirmed' : 'requested' } } : {}),
-    lines: (order.lines || []).map(line => orderLine(line, { admin })),
+    lines: (order.lines || []).map(line => orderLine(line, { admin, charges: order.charges || [] })),
     ...(order.paymentPolicyVersion ? { paymentPolicyVersion: order.paymentPolicyVersion } : {}),
     ...(order.engravingPaymentPolicy ? { engravingPaymentPolicy: order.engravingPaymentPolicy } : {}),
     collectionAuthorized: financial ? financial.collectionAuthorized : engravingCollectionAllowed(order),
@@ -147,7 +156,7 @@ export function presentOrder(order, { admin = false } = {}) {
     paymentInstructions: !groupedOrder(order) && engravingCollectionAllowed(order) && [1, 2].includes(order.accountingVersion) && order.orderChannel !== 'owner_quotation' && order.paymentMethod === 'instapay' && merchandiseDue > 0 && !['cancelled','returned','delivery_failed'].includes(order.fulfillmentState) ? { destination: order.checkoutPayment?.destination || approvedInstaPayDestination, amountPiastres: merchandiseDue, orderReference: order.orderNumber } : null,
     totals, paymentMethod: order.paymentMethod, paymentState: order.paymentState, fulfillmentState: order.fulfillmentState,
     history: presentOrderHistory(order.history, { admin }), createdAt: order.createdAt, updatedAt: order.updatedAt, revision: order.revision,
-    canCancel: ['received', 'confirmed'].includes(order.fulfillmentState) && ([1, 2].includes(order.accountingVersion) || order.paymentState !== 'paid'),
+    canCancel: false, // Compatibility with storefronts cached before cancellation was retired.
     ...(rejected ? { paymentAttention: { code: 'PAYMENT_PROOF_REJECTED', message: 'Payment proof requires attention. Contact the store with your order reference before making another transfer.', publicReason: publicRejection || null, receiptReplacementEnabled: [1, 2].includes(order.accountingVersion) } } : {}),
     ...(admin ? { proofAvailable: Boolean(order.paymentProofId), ...(groupedOrder(order) ? {proofs:[...new Map((order.proofHistory || []).map(proof => [String(proof.uploadId),proof])).values()].map(proof => ({id:String(proof.uploadId),scope:proof.scope,state:proof.state}))} : {}), uploadIds: (order.uploadIds || []).map(String) } : {}),
   };
