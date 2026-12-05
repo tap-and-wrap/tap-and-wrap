@@ -60,15 +60,17 @@ const discountCode = z.string().trim().max(40).optional();
 // Initial merchandise/services contain no delivery charge. The final order's
 // customer schema still requires a valid Egyptian destination.
 const checkoutSchema = z.object({ checkoutKey: uuid, paymentMethod, governorate: customer.shape.governorate.optional(), discountCode, delivery: deliveryInput.optional(), quoteSequence: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional() }).strict();
+const manualPaymentVersion = z.literal(2).optional();
 const quoteFingerprint = z.string().regex(/^[a-f\d]{64}$/);
 const observedQuoteSequence = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const candidateSchema = checkoutSchema.omit({ quoteSequence: true }).extend({
   discountCode: discountCode.unwrap().min(1),
   manualPreview: z.literal(true).optional(),
+  manualPaymentVersion,
   base: z.object({ fingerprint: quoteFingerprint, quoteSequence: observedQuoteSequence, discountCode }).strict().optional(),
 });
 const orderSchema = z.object({ checkoutKey: uuid, customer, paymentMethod, discountCode, delivery: deliveryInput.optional(), paymentProofId: id.optional(), pendingExtrasAcknowledgedFingerprint: quoteFingerprint.optional(),
-  manualCheckout: z.object({ fingerprint: quoteFingerprint, senderName: z.string().trim().min(2).max(100).regex(/^[^\p{Cc}]+$/u).optional() }).strict().optional(),
+  manualCheckout: z.object({ version: manualPaymentVersion, fingerprint: quoteFingerprint, senderName: z.string().trim().min(2).max(100).regex(/^[^\p{Cc}]+$/u).optional() }).strict().optional(),
 }).strict();
 const states = z.object({ revision: z.number().int().nonnegative(), fulfillmentState: z.enum(['received', 'confirmed', 'preparing', 'out_for_delivery', 'delivered', 'delivery_failed', 'returned', 'cancelled']).optional(),
   paymentState: z.enum(['unpaid', 'awaiting_transfer', 'awaiting_verification', 'partially_paid', 'paid', 'rejected', 'refunded']).optional(), reason: z.string().trim().max(500).optional(), internalNote: z.string().trim().max(500).optional(), publicReason: z.string().trim().max(500).optional() }).strict();
@@ -197,7 +199,7 @@ commerceRoutes.post('/cart/merge', requireAuth, async (req, res) => {
 });
 commerceRoutes.get('/checkout/config', async (req, res) => {
   const shipping = await ShippingConfig.findOne({ key: 'egypt-v1' }).lean().maxTimeMS(3000);
-  res.json({ ok: true, data: { enabled: env.checkoutEnabled === true, discountCandidateValidation: true, manualCheckout: true, governorates: GOVERNORATES,
+  res.json({ ok: true, data: { enabled: env.checkoutEnabled === true, discountCandidateValidation: true, manualCheckout: true, manualPaymentVersion: 2, governorates: GOVERNORATES,
     destinationRequired: Boolean(shipping?.deliveryRules),
     shippingStatus: 'pending_confirmation',
     shippingPiastres: null, instaPayNumber: approvedInstaPayDestination } });
@@ -213,7 +215,7 @@ commerceRoutes.post('/checkout/discount-candidate', discountCandidateLimit, asyn
   res.json({ ok: true, data: await validateCheckoutDiscount(req.commerceOwner, candidateSchema.parse(req.body), req.user?._id) });
 });
 commerceRoutes.post('/checkout/preview', checkoutLimit, async (req, res) => {
-  const input = checkoutSchema.omit({ quoteSequence: true }).parse(req.body);
+  const input = checkoutSchema.omit({ quoteSequence: true }).extend({ manualPaymentVersion }).parse(req.body);
   res.set('Cache-Control', 'private, no-store');
   res.json({ ok: true, data: await previewManualCheckout(req.commerceOwner, input, req.user?._id) });
 });

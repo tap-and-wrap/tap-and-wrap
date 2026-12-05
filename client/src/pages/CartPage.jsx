@@ -23,8 +23,8 @@ function CartExtras({ items }) {
     <details className="purchased-extras"><summary><span>Gift extras ({quantity})</span><ChevronDown size={18} aria-hidden="true"/></summary>
       <ul>{items.map(extra => <li key={JSON.stringify([extra.kind, extra.id, extra.variantKey])}>
         <span>{extra.name}{extra.variantLabel && ` · ${extra.variantLabel}`}</span>
-        <span>{extra.quantity === extra.quantityPerBox ? `× ${extra.quantity}` : `${extra.quantityPerBox} per box · ${extra.quantity} total`}
-          {' · '}{extra.priceState === 'pending' ? 'Price to be confirmed' : `${money(extra.unitPricePiastres)} each`}</span>
+        <span className="cart-extra-quantity"><span aria-hidden="true">&times; </span><span className="sr-only">Quantity </span>{extra.quantity}</span>
+        <span className="cart-extra-price">{extra.priceState === 'pending' ? 'Price later' : <>{money(extra.unitPricePiastres)} <small>each</small></>}</span>
       </li>)}</ul>
     </details>
     {items.some(extra => extra.priceState === 'pending') && <small>Some extras are awaiting price confirmation.</small>}

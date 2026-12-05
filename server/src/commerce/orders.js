@@ -50,23 +50,34 @@ export function generateOrderNumber() { return String(randomInt(100000, 1000000)
 function requireCheckout() { if (!env.checkoutEnabled) throw commerceError(403, 'CHECKOUT_DISABLED', 'Checkout is not enabled. No order has been placed.'); }
 export async function checkoutQuote(owner, input, options = {}) { return checkoutQuoteCore(owner, input, options); }
 function manualFingerprint(owner, input, quote) {
+  const destination = input.paymentMethod === 'instapay' ? approvedInstaPayDestination : null;
+  if (input.manualPaymentVersion === 2) {
+    return fingerprint({ version: 2, owner, checkoutKey: input.checkoutKey, currency: 'EGP',
+      payable: quote.payable, pending: quote.pending, destination });
+  }
   return fingerprint({ owner, checkoutKey: input.checkoutKey, quote: quote.fingerprint, governorate: input.governorate ?? null,
-    destination: input.paymentMethod === 'instapay' ? approvedInstaPayDestination : null });
+    destination });
 }
 
 export async function previewManualCheckout(owner, input, userId) {
   requireCheckout();
-  const quote = await checkoutQuote(owner, input, { userId });
+  const independentPayment = input.manualPaymentVersion === 2;
+  const quote = await checkoutQuote(owner, input, { userId, allowMissingDestination: independentPayment });
+  const restricted = quote.shippingConfiguration?.deliveryRules?.destinations;
+  const transferRequiresDestination = independentPayment && !input.governorate && Boolean(restricted
+    && GOVERNORATES.some(area => !restricted.includes(area.id)));
   return { totals: quote.totals, delivery: quote.delivery, summaryRows: orderSummaryRows(quote.cart.items),
-    destination: input.paymentMethod === 'instapay' ? approvedInstaPayDestination : null,
+    ...(transferRequiresDestination && { transferRequiresDestination }),
+    destination: input.paymentMethod === 'instapay' && !transferRequiresDestination ? approvedInstaPayDestination : null,
     expiresAt: new Date(Date.now() + 10 * 60_000), fingerprint: manualFingerprint(owner, input, quote) };
 }
 
 export async function validateCheckoutDiscount(owner, input, userId) {
   requireCheckout();
   const { base, ...candidate } = input;
+  const options = { userId, allowMissingDestination: candidate.manualPreview && candidate.manualPaymentVersion === 2 };
   try {
-    const quote = await checkoutQuote(owner, candidate, { userId });
+    const quote = await checkoutQuote(owner, candidate, options);
     const { totals, cart } = quote;
     const fingerprint = candidate.manualPreview ? manualFingerprint(owner, candidate, quote) : quote.fingerprint;
     const { applied, ...amounts } = totals;
@@ -76,7 +87,7 @@ export async function validateCheckoutDiscount(owner, input, userId) {
     let baseVerified = false;
     if (base) {
       try {
-        const current = await checkoutQuote(owner, { ...candidate, discountCode: base.discountCode }, { userId });
+        const current = await checkoutQuote(owner, { ...candidate, discountCode: base.discountCode }, options);
         baseVerified = candidate.manualPreview ? manualFingerprint(owner, candidate, current) === base.fingerprint
           : current.fingerprint === base.fingerprint && Boolean(await CheckoutIntent.exists({
           owner, checkoutKey: candidate.checkoutKey, state: 'open', fingerprint: base.fingerprint,
@@ -97,7 +108,7 @@ export async function validateCheckoutDiscount(owner, input, userId) {
     } };
   }
 }
-async function checkoutQuoteCore(owner, input, { session, userId } = {}, capability = null) {
+async function checkoutQuoteCore(owner, input, { session, userId, allowMissingDestination = false } = {}, capability = null) {
   if (capability) assertGiftBoxCheckoutCapability(capability, owner);
   const cart = capability ? await quoteCartForGiftBoxDisposableCheckout(owner, { session, capability }) : await quoteCart(owner, { session, strict: true });
   if (!cart.items.length) throw commerceError(400, 'CART_EMPTY', 'Add an eligible product before checking out.');
@@ -110,7 +121,7 @@ async function checkoutQuoteCore(owner, input, { session, userId } = {}, capabil
   if (input.governorate !== undefined && !GOVERNORATES.some(area => area.id === input.governorate)) throw commerceError(400, 'INVALID_GOVERNORATE', 'Choose a supported governorate.');
   const hasMerchandise = cart.items.some(line => !isEngravingKind(line.kind));
   const configuration = hasMerchandise ? await ShippingConfig.findOne({ key: 'egypt-v1' }).session(session || null).lean().maxTimeMS(3000) : null;
-  if (hasMerchandise && configuration?.deliveryRules && !input.governorate)
+  if (hasMerchandise && configuration?.deliveryRules && !input.governorate && !allowMissingDestination)
     throw commerceError(400, 'GOVERNORATE_REQUIRED', 'Choose a governorate to check delivery before payment.');
   const shipping = hasMerchandise && input.governorate ? shippingForGovernorate(input.governorate)
     : { status: 'pending_confirmation', shippingPiastres: null };
@@ -118,12 +129,13 @@ async function checkoutQuoteCore(owner, input, { session, userId } = {}, capabil
   const rate = shipping.shippingPiastres;
   const totals = { subtotalPiastres: promotions.subtotalPiastres, discountPiastres: promotions.discountPiastres,
     shippingPiastres: rate, totalPiastres: checkedMoney(promotions.totalPiastres + (rate ?? 0)), applied: promotions.applied };
-  const digest = fingerprint({ lines: cart.items.map(line => ({ identity: line.identity, quantity: line.quantity, unitPrice: line.unitPricePiastres, customization: line.customizationSnapshot, ...(line.addOnItems ? { addOnItems: line.addOnItems } : {}), ...(isEngravingKind(line.kind) ? { kind: line.kind, specification: line.specification, reviewFingerprint: line.reviewFingerprint } : {}),
+  const payable = { lines: cart.items.map(line => ({ identity: line.identity, quantity: line.quantity, unitPrice: line.unitPricePiastres, customization: line.customizationSnapshot, ...(line.addOnItems ? { addOnItems: line.addOnItems } : {}), ...(isEngravingKind(line.kind) ? { kind: line.kind, specification: line.specification, reviewFingerprint: line.reviewFingerprint } : {}),
     ...(line.kind === 'gift_box_v2' ? { kind: line.kind, configuration: line.configuration,
       components: line.giftComponents.map(component => ({ ...component, priceApprovedAt: new Date(component.priceApprovedAt).toISOString() })),
       personalization: line.giftPersonalization, fulfillment: line.giftFulfillment, policyHash: line.giftPolicyHash } : {}) })), totals,
-    paymentPolicyVersion: ALL_METHODS_POLICY, engravingPaymentPolicy: cart.items.some(line => isEngravingKind(line.kind)) ? UPFRONT_ENGRAVING_POLICY : null, paymentMethod: input.paymentMethod, discountCode: input.discountCode?.trim().toUpperCase() || null, shippingRateRevision: shipping.revision ?? null, shippingStatus: shipping.status, ...(delivery.selection ? { delivery: delivery.selection } : {}) });
-  return { cart, totals, pending, fingerprint: digest, shipping, policyFences, delivery, shippingConfiguration: configuration };
+    paymentPolicyVersion: ALL_METHODS_POLICY, engravingPaymentPolicy: cart.items.some(line => isEngravingKind(line.kind)) ? UPFRONT_ENGRAVING_POLICY : null, paymentMethod: input.paymentMethod, discountCode: input.discountCode?.trim().toUpperCase() || null };
+  const digest = fingerprint({ ...payable, shippingRateRevision: shipping.revision ?? null, shippingStatus: shipping.status, ...(delivery.selection ? { delivery: delivery.selection } : {}) });
+  return { cart, totals, pending, payable, fingerprint: digest, shipping, policyFences, delivery, shippingConfiguration: configuration };
 }
 export async function prepareCheckout(owner, input, userId) {
   try { return await prepareCheckoutCore(owner, input, userId); }
@@ -251,7 +263,7 @@ async function placeOrderCore(owner, input, userId, { trackingConsentId = null }
             throw commerceError(409, 'CHECKOUT_PAYMENT_REVIEW_REQUIRED', 'Your requested delivery date requires reconciliation. Contact the store with your payment reference before making any payment.');
           throw error;
         }
-        const acceptedFingerprint = manual ? manualFingerprint(owner, { ...input, governorate: normalized.customer.governorate }, quote) : quote.fingerprint;
+        const acceptedFingerprint = manual ? manualFingerprint(owner, { ...input, governorate: normalized.customer.governorate, manualPaymentVersion: input.manualCheckout.version }, quote) : quote.fingerprint;
         if (manual ? input.manualCheckout.fingerprint !== acceptedFingerprint : intent.fingerprint !== quote.fingerprint || intent.paymentMethod !== input.paymentMethod)
           throw commerceError(409, intent?.payment ? 'CHECKOUT_PAYMENT_REVIEW_REQUIRED' : 'CHECKOUT_CHANGED', 'Checkout changed. If you already transferred, contact the store before sending more money.');
         if (quote.pending.length && input.pendingExtrasAcknowledgedFingerprint !== acceptedFingerprint)

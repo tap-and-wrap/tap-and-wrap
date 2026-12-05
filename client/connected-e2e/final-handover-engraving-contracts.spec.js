@@ -2,7 +2,7 @@ import { saveCartItem } from './cart-assertions.js';
 import { confirmedCartAdd, confirmedCartAddAndOpen } from './background-cart-assertions.js';
 import { mkdir } from 'node:fs/promises';
 import { test, expect, api, post, image, choose, open, words, review, cart } from './visual-engraving-fixture.js';
-const screenshotDir = '../local-data/v12.2/production-execution/disposable-screenshots';
+const screenshotDir = '../local-data/v12.2.1/disposable-screenshots';
 
 test('Gift Box photo uploads continue across navigation and render inside one confirmed cart item',async({page,context})=>{
   test.setTimeout(120000);let signs=0,adds=0;
@@ -79,10 +79,8 @@ test('guest manual checkout retries the same order after a lost acknowledgement'
   await page.getByRole('radio', { name: /Cash on Delivery/ }).check();
   await expect(page.getByRole('button', { name: 'Copy transfer destination' })).toHaveCount(0);
   await page.reload();
-  await details(page);
-  await page.getByLabel('Delivery option').selectOption('scheduled');
-  await expect(page.getByLabel('Requested date')).toBeVisible();
   await page.getByRole('radio', { name: /InstaPay/ }).check();
+  await expect(page.getByLabel(/^Governorate/)).toHaveValue('');
   await expect(page.getByRole('button',{name:'Copy transfer destination'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Place Order',exact:true})).toBeDisabled();
   await page.getByLabel('Transfer sender name', { exact: true }).fill('Synthetic Handover Sender');
@@ -90,7 +88,17 @@ test('guest manual checkout retries the same order after a lost acknowledgement'
   const preview = page.getByRole('img', { name: 'Selected transaction screenshot' });
   await expect(preview).toBeVisible();
   await expect.poll(() => preview.evaluate(img => img.naturalWidth)).toBe(300);
-  await expect(page.getByText('synthetic-transfer.png', { exact: true })).toBeVisible();
+  const selected = page.getByText('synthetic-transfer.png', { exact: true });
+  await expect(selected).toBeVisible();
+  await page.getByRole('button', { name: 'Place Order', exact: true }).click();
+  await expect(page.getByLabel(/^Governorate/)).toHaveAttribute('aria-invalid', 'true');
+  expect(orderRequests).toHaveLength(0);
+  expect(signedProofs).toHaveLength(0);
+  await details(page);
+  await page.getByLabel('Delivery option').selectOption('scheduled');
+  await expect(page.getByLabel('Requested date')).toBeVisible();
+  await expect(page.getByLabel('Transfer sender name')).toHaveValue('Synthetic Handover Sender');
+  await expect(selected).toBeVisible();
   await expect(page.getByRole('button',{name:'Place Order',exact:true})).toBeEnabled();
   for(const width of [320,390,768,1024,1440])await screenshot(page,'instapay-before-submit',width);
   await page.getByRole('button',{name:'Place Order',exact:true}).click();

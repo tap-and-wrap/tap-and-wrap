@@ -13,15 +13,13 @@
 .studio-actions {margin-block:26px 20px}
 .studio-hero small {color:var(--tw-muted);font-size:13px}
 .studio-hero-picture {display:block;width:100%;aspect-ratio:6/5;overflow:hidden;background:var(--tw-blush);border-radius:18px}
-.studio-hero-picture img,.occasion-grid img {width:100%;height:100%;object-fit:cover;display:block}
+.studio-hero-picture img,.occasion-grid img,.occasion-slide img {width:100%;height:100%;object-fit:cover;display:block}
 .studio-section {padding-top:clamp(40px,6vw,84px);min-width:0}
 .studio-section > h2 {margin:0 0 22px}
-.occasion-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(10px,1.3vw,16px)}
+.occasion-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(10px,1.3vw,16px)}
 .occasion-grid a {position:relative;display:block;aspect-ratio:4/5;border-radius:14px;overflow:hidden;background:var(--tw-sand)}
 .occasion-grid a:focus-visible {outline-offset:-4px}
 .occasion-grid span {position:absolute;inset:auto 5px 6px;padding:7px 3px;text-align:center;background:var(--tw-bg);color:var(--tw-button);border-radius:12px;font:600 clamp(.74rem,1.25vw,.94rem)/1.25 var(--tw-font-ui)}
-@media(min-width:380px){.occasion-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(min-width:700px){.occasion-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(min-width:920px){.occasion-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(min-width:1200px){.occasion-grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
 .signature-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -34,6 +32,40 @@
   .studio-hero-picture{grid-row:1;aspect-ratio:5/4;max-height:400px}
   .studio-hero-copy{padding-inline:2px}.studio-hero-copy p{margin:0}
   .studio-actions{gap:8px;margin-block:18px 12px}.studio-actions .button{padding-inline:14px}
+  .occasion-stage {
+    --card: min(65vw, 300px);
+    position: relative;
+    height: calc(var(--card) * 1.16 + 14px);
+    perspective: 1000px;
+    overflow: clip;
+    touch-action: pan-y pinch-zoom;
+  }
+  .occasion-slide {
+    position: absolute;
+    inset: 6px auto auto 50%;
+    width: var(--card);
+    aspect-ratio: 1 / 1.16;
+    z-index: calc(10 - var(--distance));
+    pointer-events: none;
+    opacity: clamp(0, calc(1 - var(--distance) * .32), 1);
+    transform: translateX(calc(-50% + var(--offset) * 32%)) translateZ(calc(var(--distance) * -150px)) rotateY(calc(var(--side) * -19deg));
+    transition: transform .45s cubic-bezier(.22,.61,.36,1), opacity .35s;
+  }
+  .occasion-slide[data-active=true] {pointer-events:auto}
+  .occasion-slide a {position:relative;display:block;height:100%;border-radius:14px;overflow:hidden;background:var(--tw-sand)}
+  .occasion-slide a:focus-visible {outline-offset:-4px}
+  .occasion-slide span {
+    position:absolute;inset:auto 8px 10px;padding:8px 5px;text-align:center;background:var(--tw-bg);
+    color:var(--tw-button);border-radius:999px;font:600 15px/1.35 var(--tw-font-ui);
+  }
+  .occasion-controls,.occasion-indicators {display:flex;align-items:center;justify-content:center}
+  .occasion-controls {gap:8px;margin-top:10px}
+  .occasion-indicators {min-width:0;overflow-x:auto;justify-content:safe center;scrollbar-width:none}
+  .occasion-indicators::-webkit-scrollbar {display:none}
+  .occasion-indicators button {display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;background:transparent;cursor:pointer}
+  .occasion-indicators button:focus-visible {outline-offset:-4px;border-radius:10px}
+  .occasion-indicators button::before {content:'';width:7px;height:7px;border-radius:8px;background:var(--tw-control-border)}
+  .occasion-indicators button[aria-current]::before {width:18px;background:var(--tw-rose)}
   .signature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
@@ -71,3 +103,5 @@
   .review-controls{position:absolute;inset:0;margin:0;pointer-events:none}
   .review-controls button{pointer-events:auto}
 }
+
+@media(prefers-reduced-motion:reduce){.occasion-slide{transition:none}}
