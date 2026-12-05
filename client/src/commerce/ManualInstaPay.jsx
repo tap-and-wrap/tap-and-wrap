@@ -25,6 +25,7 @@ export default function ManualInstaPay({ checkoutKey, quote, scope, destination,
   const [error, setError] = useState('');
   const [imageState, setImageState] = useState('idle');
   const senderId = useId();
+  const screenshotLabelId = useId();
   const fingerprint = quote?.fingerprint;
   const amount = quote?.totals.totalPiastres;
   const stale = Boolean(evidence && fingerprint && evidence.fingerprint !== fingerprint);
@@ -72,10 +73,12 @@ export default function ManualInstaPay({ checkoutKey, quote, scope, destination,
       {quote.transferRequiresDestination ? 'Check that we deliver to your governorate before transferring.' : 'InstaPay transfer details are unavailable. Contact the store for help.'}
     </p>}
     {actionable && <fieldset disabled={disabled}>
-      <label className="commerce-field" htmlFor={senderId}>Transfer sender name
-        <input id={senderId} value={senderName} onChange={event => setSenderName(event.target.value)} maxLength={100} autoComplete="name"/>
+      <label className="commerce-field" htmlFor={senderId}><span>Transfer sender name <span className="checkout-required" aria-hidden="true">*</span></span>
+        <input required minLength={2} id={senderId} value={senderName} onChange={event => setSenderName(event.target.value)} maxLength={100} autoComplete="name"/>
       </label>
-      <div className="checkout-proof-drop"><ImageSourceChooser uploadArea label={evidence ? 'Replace transaction screenshot' : 'Choose screenshot'}
+      <div className="checkout-proof-drop checkout-manual-proof">
+        <p id={screenshotLabelId} className="checkout-proof-label">Transaction screenshot <span className="checkout-required" aria-hidden="true">*</span><span className="sr-only"> (required)</span></p>
+        <ImageSourceChooser describedBy={screenshotLabelId} uploadArea label={evidence ? 'Replace transaction screenshot' : 'Choose screenshot'}
         inputLabel="Transaction screenshot" context="InstaPay" maxFiles={1} maxBytes={5 * 1024 * 1024}
         onSelect={files => {
           if (!files[0]) return;

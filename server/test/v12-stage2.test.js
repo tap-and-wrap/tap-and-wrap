@@ -171,7 +171,8 @@ test('COD checkout keeps immutable extras, promotions, Cairo delivery and idempo
   const delivery = deliveryChoices('cairo', null, [])[1];
   const input = { checkoutKey: randomUUID(), paymentMethod: 'cod', governorate: 'cairo', delivery, discountCode: 'FIXTURE' };
   const quote = await prepareCheckout(owner, input);
-  assert.equal(quote.totals.discountPiastres, 3600);
+  assert.equal(quote.totals.discountPiastres, 4340);
+  assert.equal(quote.totals.totalPiastres, 39060);
   assert.deepEqual(quote.summaryRows.map(row => row.amountPiastres), [36000, 7400]);
   assert.equal(quote.totals.shippingPiastres, null);
   const request = { ...input, customer };

@@ -125,13 +125,14 @@ const discount = patch => ({ _id: '507f1f77bcf86cd799439012', code: 'FIXTURE', n
   kind: 'percentage', value: 5000, minimumSubtotalPiastres: 0, maximumDiscountPiastres: null,
   authenticatedOnly: false, stackWithBundles: true, productIds: [], categoryIds: [], ...patch });
 
-test('mixed merchandise counts every line once but discounts only ordinary Product merchandise', () => {
+test('mixed merchandise counts every line once and includes the Builder in unrestricted discounts', () => {
   const total = evaluatePromotions([product, gift], [], discount());
-  assert.deepEqual([total.subtotalPiastres, total.discountPiastres, total.totalPiastres], [12000, 1000, 11000]);
+  assert.deepEqual([total.subtotalPiastres, total.discountPiastres, total.totalPiastres], [12000, 6000, 6000]);
   assert.equal(evaluatePromotions([gift]).totalPiastres, 10000);
-  assert.throws(() => evaluatePromotions([gift], [], discount()), { code: 'DISCOUNT_INELIGIBLE' });
-  assert.throws(() => evaluatePromotions([product, gift], [], discount({ minimumSubtotalPiastres: 3000 })), { code: 'DISCOUNT_MINIMUM' });
-  assert.equal(evaluatePromotions([product, gift], [], discount({ kind: 'fixed', value: 100000 })).totalPiastres, 10000);
+  assert.equal(evaluatePromotions([gift], [], discount()).totalPiastres, 5000);
+  assert.equal(evaluatePromotions([product, gift], [], discount({ minimumSubtotalPiastres: 3000 })).qualifyingSubtotalPiastres, 12000);
+  assert.throws(() => evaluatePromotions([product, gift], [], discount({ productIds: [productId], minimumSubtotalPiastres: 3000 })), { code: 'DISCOUNT_MINIMUM' });
+  assert.equal(evaluatePromotions([product, gift], [], discount({ kind: 'fixed', value: 100000 })).totalPiastres, 0);
 });
 
 test('retired bundles never discount gift or product rows, and unknown line kinds remain invalid', () => {

@@ -11,21 +11,24 @@ import { Product } from '../src/models/Product.js';
 import { CheckoutIntent } from '../src/models/CheckoutIntent.js';
 import { Upload } from '../src/models/Upload.js';
 import { Order } from '../src/models/Order.js';
+import { GiftBoxComponentSetting } from '../src/models/GiftBoxComponentSetting.js';
 import { ShippingConfig } from '../src/models/ShippingConfig.js';
 import { GOVERNORATES } from '../src/commerce/promotions.js';
 import { OrderSettlement } from '../src/models/OrderSettlement.js';
 import { addCartItem, readCart, removeCartItem, updateCartQuantity } from '../src/commerce/cart.js';
-import { prepareCheckout, previewManualCheckout, validateCheckoutDiscount, placeOrder, findOwnedCheckoutSubmission } from '../src/commerce/orders.js';
+import { checkoutQuote, prepareCheckout, previewManualCheckout, validateCheckoutDiscount, placeOrder, findOwnedCheckoutSubmission } from '../src/commerce/orders.js';
 import { prepareCheckoutPayment, submitCheckoutPaymentProof, ownedCheckoutPayment, cancelCheckoutPayment, presentCheckoutPayment } from '../src/commerce/checkout-payment.js';
-import { approvedInstaPayDestination } from '../src/commerce/order-presentation.js';
+import { approvedInstaPayDestination, presentOrder } from '../src/commerce/order-presentation.js';
 import { signUpload, completeUpload, openPrivateUpload } from '../src/commerce/uploads.js';
 import { createMemoryStorage, setStorageForTests } from '../src/commerce/storage.js';
-import { initialPaymentGroups } from '../src/commerce/payment-groups.js';
 import { publishConfiguration } from '../src/engraving/configuration.js';
 import { engravingQuote } from '../src/engraving/pricing.js';
 import { commerceOwnerContext } from '../src/commerce/ownership.js';
-import { INITIAL_ENGRAVING_TYPES, FONT_REGISTRY, ICON_REGISTRY, UPFRONT_ENGRAVING_POLICY } from '../../shared/engraving/definitions.mjs';
+import { INITIAL_ENGRAVING_TYPES, FONT_REGISTRY, ICON_REGISTRY } from '../../shared/engraving/definitions.mjs';
 import { mutateOrderAccounting, accountingSummary } from '../src/commerce/order-accounting.js';
+import { saveAddOnSettings } from '../src/commerce/signature-add-ons.js';
+import { setGiftBoxCheckoutPoliciesForDisposableTest } from '../src/gift-box/checkout-guard.js';
+import { giftCartInput, giftCartPolicy, seedGiftCartSettings } from './helpers/gift-box-cart-fixtures.js';
 
 const owner=`guest:${'a'.repeat(64)}`, other=`guest:${'b'.repeat(64)}`;
 const customer={name:'Isolated Customer',phone:'01012345678',governorate:'cairo',address:'Disposable local fixture address'};
@@ -227,31 +230,146 @@ test('failed acceptance rolls back stock and proof binding; the same reference r
  assert.equal((await Upload.findById(id)).state,'retained');assert.equal(await Order.countDocuments(),0);
  const accepted=await placeOrder(owner,request(value));assert.equal(accepted.paymentState,'awaiting_verification');
 });
-for (const mode of ['mixed', 'discounted mixed', 'standalone']) test(`manual ${mode} engraving verifies one actual transfer`, async () => {
- const discounted = mode === 'discounted mixed';
- const standalone = mode === 'standalone';
- if (standalone) await removeCartItem(owner, (await readCart(owner)).items[0].id);
- const groups=initialPaymentGroups([{kind:'product',lineTotalPiastres:12000},{kind:'engraving_service_v2',lineTotalPiastres:10000}],{totalPiastres:20000},'instapay',UPFRONT_ENGRAVING_POLICY);
- assert.deepEqual(groups.map(group=>group.amountPiastres),[10000,10000]);
- const actor={_id:new mongoose.Types.ObjectId(),role:'admin'};
+async function addEngraving(actor, pricePiastres = 10000) {
  Object.assign(env,{engravingEnabled:true,engravingConfigurationEnabled:true});
- const config=await publishConfiguration({...INITIAL_ENGRAVING_TYPES[0],pricePiastres:10000,status:'active',assetsApproved:true,fontIds:FONT_REGISTRY.map(font=>font.id),iconIds:[ICON_REGISTRY[0].id],placements:[{id:'front',label:'Front',status:'active',displayOrder:0}]},0,actor);
+ const config=await publishConfiguration({...INITIAL_ENGRAVING_TYPES[0],pricePiastres,status:'active',assetsApproved:true,fontIds:FONT_REGISTRY.map(font=>font.id),iconIds:[ICON_REGISTRY[0].id],placements:[{id:'front',label:'Front',status:'active',displayOrder:0}]},0,actor);
  const itemKey=randomUUID(),signed=await signUpload(owner,{purpose:'engraving_service',ownerContext:commerceOwnerContext(owner),engravingItemKey:itemKey,fieldKey:'surface_photo',mimeType:'image/png',sizeBytes:png.length});
  const image=await Upload.findById(signed.upload.id).select('+temporaryKey');storage.put(image.temporaryKey,png);await completeUpload(image._id,owner);const surface=String(image._id);
  const spec={contractVersion:'engraving-spec-v2',itemKey,typeId:INITIAL_ENGRAVING_TYPES[0].typeId,configurationVersion:config.version,description:'',placement:{kind:'help'},surfacePhotoUploadId:surface,itemPhotoUploadIds:[],design:{version:'visual-engraving-v1',surface:{assetId:surface,aspectRatio:1},layers:[{id:'text',type:'text',text:'Fixture',fontId:FONT_REGISTRY.find(font=>font.language==='en').id,color:'black',x:.5,y:.5,width:.3,aspectRatio:3,rotation:120}]},specialRequests:''};
  await addCartItem(owner,{kind:'engraving_service_v2',operationKey:randomUUID(),quantity:1,specification:spec,reviewFingerprint:(await engravingQuote(spec,owner)).reviewFingerprint});
- if(discounted)await DiscountCode.create({code:'ISOLATED',name:'Isolated full merchandise discount',active:true,kind:'percentage',value:10000});
- const value = { checkoutKey: randomUUID(), paymentMethod: 'instapay', governorate: 'cairo', ...(discounted ? { discountCode: 'ISOLATED' } : {}) };
+}
+
+for (const [mode, expected] of [
+ ['mixed', [12000, 10000]], ['discounted mixed', [10800, 9000]], ['standalone', [10000]],
+ ['discounted standalone', [9000]], ['restricted merchandise free', [0, 10000]],
+]) test(`manual ${mode} engraving verifies one actual transfer`, async () => {
+ const standalone = mode.endsWith('standalone');
+ if (standalone) await removeCartItem(owner, (await readCart(owner)).items[0].id);
+ const actor = { _id: new mongoose.Types.ObjectId(), role: 'admin' };
+ await addEngraving(actor);
+ const discounted = mode.startsWith('discounted') || mode === 'restricted merchandise free';
+ if (discounted) await DiscountCode.create({ code: 'ISOLATED', name: 'Isolated discount', active: true, kind: 'percentage',
+   value: mode === 'restricted merchandise free' ? 10000 : 1000,
+   ...(mode === 'restricted merchandise free' ? { productIds: [product._id] } : {}) });
+ const amount = expected.reduce((sum, part) => sum + part, 0);
+ const value = { checkoutKey: randomUUID(), paymentMethod: 'instapay', governorate: 'cairo', manualPaymentVersion: 2, ...(discounted ? { discountCode: 'ISOLATED' } : {}) };
  const quote = await previewManualCheckout(owner, value);
+ assert.equal(quote.totals.totalPiastres, amount);
  const id = await proof({ ...value, manualPaymentFingerprint: quote.fingerprint });
  const accepted = await placeOrder(owner, { ...request(value), paymentProofId: id,
-   manualCheckout: { fingerprint: quote.fingerprint, senderName: 'Fixture Sender' } });
- assert.equal(accepted.checkoutPayment.amountPiastres,discounted||standalone?10000:22000);assert.equal(accepted.lines.find(line=>line.kind==='engraving_service_v2').engraving.layers[0].rotation,120);
- const operation={action:'collection',revision:0,scope:'checkout',method:'instapay',amountPiastres:discounted||standalone?10000:22000,reference:'ISOLATED-TRANSFER-1',operationKey:randomUUID(),reconciled:true,reason:'Isolated receiving account reconciliation'};
- const result=await mutateOrderAccounting(accepted.id,null,operation,actor);assert.equal(result.paymentState,'paid');
- await mutateOrderAccounting(accepted.id,null,operation,actor);assert.equal(await OrderSettlement.countDocuments(),1);
- const entries=await OrderSettlement.find({orderId:accepted.id}).lean(),row=await Order.findById(accepted.id).lean();assert.equal(accountingSummary(row,entries).outstandingPiastres,0);
- await assert.rejects(mutateOrderAccounting(accepted.id,null,{...operation,revision:row.revision,operationKey:randomUUID()},actor));
+   manualCheckout: { version: 2, fingerprint: quote.fingerprint, senderName: 'Fixture Sender' } });
+ assert.equal(accepted.checkoutPayment.amountPiastres, amount);
+ assert.deepEqual(accepted.paymentObligations.map(group => group.amountPiastres), expected);
+ assert.equal(accepted.lines.find(line => line.kind === 'engraving_service_v2').engraving.layers[0].rotation, 120);
+ const operation = { action: 'collection', revision: 0, scope: 'checkout', method: 'instapay', amountPiastres: amount,
+   reference: 'ISOLATED-TRANSFER-1', operationKey: randomUUID(), reconciled: true, reason: 'Isolated receiving account reconciliation' };
+ const result = await mutateOrderAccounting(accepted.id, null, operation, actor);
+ assert.equal(result.paymentState, 'paid');
+ await mutateOrderAccounting(accepted.id, null, operation, actor);
+ assert.equal(await OrderSettlement.countDocuments(), 1);
+ const entries = await OrderSettlement.find({ orderId: accepted.id }).lean();
+ const row = await Order.findById(accepted.id).lean();
+ assert.equal(accountingSummary(row, entries).outstandingPiastres, 0);
+ await assert.rejects(mutateOrderAccounting(accepted.id, null, { ...operation, revision: row.revision, operationKey: randomUUID() }, actor));
+ if (mode === 'discounted mixed') {
+   assert.deepEqual(entries[0].allocations.map(part => [part.scope, part.amountPiastres]), [['merchandise', 10800], ['engraving', 9000]]);
+   const refunded = await mutateOrderAccounting(accepted.id, null, { action: 'refund', revision: row.revision, scope: 'engraving',
+     amountPiastres: 1001, method: 'instapay', reference: 'ISOLATED-REFUND-1', refundOf: String(entries[0]._id),
+     reducePayable: true, reconciled: true, reason: 'Isolated partial engraving refund', operationKey: randomUUID() }, actor);
+   assert.equal(refunded.financialSummary.outstandingPiastres, 0);
+   assert.equal(refunded.financialSummary.refundedPiastres, 1001);
+   assert.deepEqual(refunded.financialSummary.groups.map(group => group.payablePiastres), [10800, 7999]);
+ }
+});
+
+test('an already issued legacy discounted transfer retains its original amount and allocation', async () => {
+ const actor = { _id: new mongoose.Types.ObjectId(), role: 'admin' };
+ await addEngraving(actor);
+ await DiscountCode.create({ code: 'LEGACYTEN', name: 'Legacy discount', active: true, kind: 'percentage', value: 1000 });
+ const input = { checkoutKey: randomUUID(), paymentMethod: 'instapay', governorate: 'cairo', discountCode: 'LEGACYTEN' };
+ const legacy = await checkoutQuote(owner, input, { legacyPromotions: true });
+ await CheckoutIntent.create({ owner, checkoutKey: input.checkoutKey, state: 'open', paymentMethod: 'instapay',
+   fingerprint: legacy.fingerprint, quote: legacy.totals, quoteSequence: 1, expiresAt: new Date(Date.now() + 600000) });
+ const issued = await prepareCheckoutPayment(owner, input.checkoutKey, legacy.fingerprint, legacy.paymentGroups);
+ await CheckoutIntent.updateOne({ owner, checkoutKey: input.checkoutKey }, { $unset: { 'payment.confirmedPriceDiscounts': 1 } });
+ assert.equal(issued.amountPiastres, 20800);
+ assert.equal((await previewManualCheckout(owner, { ...input, manualPaymentVersion: 2 })).totals.totalPiastres, 19800);
+ assert.equal((await prepareCheckout(owner, input)).payment.reference, issued.reference);
+ const uploadId = await proof(input);
+ await submitCheckoutPaymentProof(owner, input.checkoutKey, { uploadId, senderName: 'Fixture Sender' });
+ const order = await placeOrder(owner, request(input));
+ assert.equal(order.checkoutPayment.reference, issued.reference);
+ assert.equal(order.totals.totalPiastres, 20800);
+ assert.deepEqual(order.paymentObligations.map(group => group.amountPiastres), [10800, 10000]);
+});
+
+test('v12.2.2 mixed order freezes the EGP 4,160 subtotal, 416 discount and 3,744 transfer', async () => {
+ const settings = { ...env };
+ const actor = { _id: new mongoose.Types.ObjectId(), role: 'admin' };
+ Object.assign(env, { giftBoxBuilderBackendEnabled: true, giftBoxDirectCommerceEnabled: true,
+   signatureExpandedExtrasEnabled: true, signaturePendingExtrasEnabled: true, signaturePendingHoldMinutes: 1440 });
+ try {
+   await removeCartItem(owner, (await readCart(owner)).items[0].id);
+   await Product.updateOne({ _id: product._id }, { $set: { commercialCollection: 'signature', pricePiastres: 200000 } });
+   const base = { categoryId: product.categoryId, visibility: 'public', status: 'ready', commercialCollection: 'other',
+     mainImageKey: 'fixture/extra.webp', galleryKeys: ['fixture/extra.webp'],
+     inventory: { mode: 'tracked', quantity: 5, approved: true, available: true } };
+   const extra = await Product.create({ ...base, name: 'Priced fixture extra', slug: 'priced-fixture-extra', priceApproved: true, pricePiastres: 66000 });
+   const pending = await Product.create({ ...base, name: 'Pending fixture extra', slug: 'pending-fixture-extra', priceApproved: false, pricePiastres: null });
+   await saveAddOnSettings({ expectedRevision: 0, maxPerBox: 5, items: [], expanded: {
+     scope: 'all_other', categoryIds: [], excludedCategoryIds: [], excludedProductIds: [], pendingPrice: true,
+   } }, actor);
+   await addCartItem(owner, { productId: String(product._id), quantity: 1, addOns: [
+     { kind: 'product', id: String(extra._id), quantity: 1 },
+     { kind: 'product', id: String(pending._id), quantity: 2, priceState: 'pending' },
+   ] });
+   await GiftBoxComponentSetting.createCollection();
+   await GiftBoxComponentSetting.createIndexes();
+   await seedGiftCartSettings(actor._id);
+   await GiftBoxComponentSetting.updateOne({ componentId: 'box-2' }, { $set: { pricePiastres: 41000 } });
+   await setGiftBoxCheckoutPoliciesForDisposableTest([giftCartPolicy()]);
+   await addCartItem(owner, giftCartInput());
+   await addEngraving(actor, 30000);
+   await DiscountCode.create({ code: 'MIXED122', name: 'Mixed fixture 10%', active: true, kind: 'percentage',
+     value: 1000, minimumSubtotalPiastres: 400000, usageLimit: 1 });
+   const input = { checkoutKey: randomUUID(), paymentMethod: 'instapay', governorate: 'cairo',
+     discountCode: 'MIXED122', manualPaymentVersion: 2 };
+   const quote = await previewManualCheckout(owner, input);
+   const amounts = ({ subtotalPiastres, discountPiastres, shippingPiastres, totalPiastres }) =>
+     [subtotalPiastres, discountPiastres, shippingPiastres, totalPiastres];
+   assert.deepEqual(amounts(quote.totals), [416000, 41600, null, 374400]);
+   const uploadId = await proof({ ...input, manualPaymentFingerprint: quote.fingerprint });
+   const order = await placeOrder(owner, { ...request(input), paymentProofId: uploadId, pendingExtrasAcknowledgedFingerprint: quote.fingerprint,
+     manualCheckout: { version: 2, fingerprint: quote.fingerprint, senderName: 'Fixture Sender' } });
+   assert.equal(order.paymentState, 'awaiting_verification');
+   assert.deepEqual(order.lines.map(line => line.lineTotalPiastres), [266000, 120000, 30000]);
+   assert.deepEqual(amounts(order.totals), [416000, 41600, null, 374400]);
+   assert.deepEqual(order.paymentObligations.map(group => group.amountPiastres), [347400, 27000]);
+   assert.equal((await DiscountRedemption.findOne()).amountPiastres, 41600);
+   const action = async command => {
+     const current = await Order.findById(order.id).lean();
+     return mutateOrderAccounting(order.id, null, { revision: current.revision, operationKey: randomUUID(),
+       reason: 'Isolated order reconciliation', ...command }, actor);
+   };
+   await action({ action: 'collection', scope: 'checkout', method: 'instapay', amountPiastres: 374400,
+     reference: 'FIXTURE-416-TRANSFER', reconciled: true });
+   const saved = await Order.findById(order.id).lean();
+   const chargeId = saved.charges.find(charge => charge.kind === 'pending_merchandise').id;
+   await action({ action: 'pending_offer', chargeId, unitPricePiastres: 12345, collectionMethod: 'cod' });
+   await action({ action: 'pending_accept', chargeId, quotationVersion: 1, customerConfirmed: true });
+   await action({ action: 'quote_charge', chargeId: 'shipping', pricing: 'quoted', amountPiastres: 5250, collectionMethod: 'cod' });
+   const settled = await action({ action: 'accept_charge', chargeId: 'shipping', accepted: true, customerConfirmed: true, method: 'cod' });
+   assert.equal(settled.engravingDiscountPiastres, 3000);
+   assert.equal(settled.financialSummary.outstandingPiastres, 29940);
+   assert.deepEqual(settled.financialSummary.groups.map(group => group.outstandingPiastres), [0, 0]);
+   assert.deepEqual(amounts(settled.totals), [416000, 41600, null, 374400]);
+   const productLine = presentOrder(settled).lines[0];
+   assert.deepEqual(productLine.addOnItems.find(item => item.priceState === 'pending').resolution,
+     { state: 'accepted', unitPricePiastres: 12345 });
+ } finally {
+   await setGiftBoxCheckoutPoliciesForDisposableTest([]);
+   Object.assign(env, settings);
+ }
 });
 
 test('ordinary COD switch retains issued instructions, supports re-entry and cannot bypass possible-transfer reconciliation', async () => {

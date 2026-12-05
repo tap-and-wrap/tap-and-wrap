@@ -16,7 +16,9 @@
 .admin-navigation-label { padding-top: 12px; font-size: .72rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--tw-ink, #62483f); }
 .admin-navigation-group > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .admin-shell .admin-navigation a { display: inline-flex; align-items: center; min-height: 44px; padding: 9px 13px; border: 1px solid transparent; border-radius: 5px; color: var(--tw-ink, #62483f); font-size: .83rem; text-decoration: none; }
-.admin-shell .admin-navigation a:hover { background: var(--tw-bg, #fffcfb); border-color: var(--admin-control-border); }
+@media (hover: hover) and (pointer: fine) {
+  .admin-shell .admin-navigation a:hover { background: var(--tw-bg, #fffcfb); border-color: var(--admin-control-border); }
+}
 .admin-shell .admin-navigation a[aria-current="page"] { background: var(--tw-button, #795045); color: white; border-color: var(--tw-button, #795045); }
 .admin-navigation-account { border-top: 1px solid var(--tw-border, #eadad5); padding-top: 10px; }
 .admin-navigation-account .website-account-panel { padding: 0; margin: 0; border: 0; }
@@ -85,16 +87,26 @@
   flex-shrink: 0;
   line-height: 1.4;
 }
-.admin-button:hover { background: var(--tw-rose-dark, #915b50); border-color: var(--tw-rose-dark, #915b50); }
+@media (hover: hover) and (pointer: fine) {
+  .admin-button:hover { background: var(--tw-rose-dark, #915b50); border-color: var(--tw-rose-dark, #915b50); }
+}
 .admin-button.admin-button-secondary { background: #fff; color: var(--tw-ink, #62483f); border-color: var(--admin-control-border, #9b7d72); }
-.admin-button.admin-button-secondary:hover { background: var(--tw-bg, #fffcfb); border-color: var(--tw-rose-dark, #915b50); }
+@media (hover: hover) and (pointer: fine) {
+  .admin-button.admin-button-secondary:hover { background: var(--tw-bg, #fffcfb); border-color: var(--tw-rose-dark, #915b50); }
+}
 .admin-button:disabled { background: #eee5e1; border-color: #ad9187; color: #62483f; opacity: 1; cursor: not-allowed; }
 .admin-shell :is(.button-primary, .button-dark) { color: #fff; background: var(--tw-button, #795045); border-color: var(--tw-button, #795045); }
-.admin-shell :is(.button-primary, .button-dark):hover:not(:disabled) { background: var(--tw-ink, #62483f); border-color: var(--tw-ink, #62483f); opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .admin-shell :is(.button-primary, .button-dark):hover:not(:disabled) { background: var(--tw-ink, #62483f); border-color: var(--tw-ink, #62483f); opacity: 1; }
+}
 .admin-shell .button-secondary { color: var(--tw-ink, #62483f); background: #fff; border-color: var(--admin-control-border, #9b7d72); }
-.admin-shell .button-secondary:hover:not(:disabled) { background: var(--tw-bg, #fffcfb); border-color: var(--tw-rose-dark, #915b50); opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .admin-shell .button-secondary:hover:not(:disabled) { background: var(--tw-bg, #fffcfb); border-color: var(--tw-rose-dark, #915b50); opacity: 1; }
+}
 .admin-shell :is(.admin-button-destructive, .button-destructive) { background: #853b2f; border-color: #853b2f; color: white; }
-.admin-shell :is(.admin-button-destructive, .button-destructive):hover:not(:disabled) { background: #692d24; border-color: #692d24; }
+@media (hover: hover) and (pointer: fine) {
+  .admin-shell :is(.admin-button-destructive, .button-destructive):hover:not(:disabled) { background: #692d24; border-color: #692d24; }
+}
 .admin-shell :is(.button, .admin-button):disabled { background: #eee5e1; border-color: #ad9187; color: #62483f; opacity: 1; cursor: not-allowed; }
 .admin-shell :is(.commerce-link-button, .admin-text-button) { min-height: 44px; padding: 9px 5px; color: #795045; }
 .admin-shell :is(.commerce-link-button, .admin-text-button):disabled { color: #62483f; opacity: 1; cursor: not-allowed; text-decoration: none; }

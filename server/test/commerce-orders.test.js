@@ -400,6 +400,46 @@ test('configured variants require selection, use their approved price and track 
   assert.equal((await Product.findById(product._id)).variants[0].inventory.quantity, 1);
 });
 
+test('obsolete customer cancellation routes leave orders, history and stock unchanged', async () => {
+  env.checkoutEnabled = true;
+  const guest = browserClient();
+  await add(guest);
+  const order = orderOf(await submit(guest, await review(guest)));
+  await Order.updateOne({ _id: order.id }, { $set: { cancellationRequestedAt: new Date('2026-10-01T09:00:00Z') },
+    $push: { history: { at: new Date('2026-10-01T09:00:00Z'), event: 'cancellation_requested', actor: 'guest' } } });
+  const before = await Order.findById(order.id).lean();
+  const stock = (await Product.findById(product._id)).inventory.quantity;
+  for (const action of [
+    { path: 'cancel', body: { revision: order.revision } },
+    { path: 'accounting', body: { action: 'request_cancel', revision: order.revision } },
+  ]) {
+    const rejected = await guest.request(`${ROOT}/orders/${order.id}/${action.path}`, { method: 'POST', body: action.body });
+    assert.equal(rejected.status, 410);
+    assert.equal(rejected.body.error.code, 'ORDER_CANCELLATION_UNAVAILABLE');
+    assert.match(rejected.body.error.message, /WhatsApp/);
+  }
+  const bypass = await guest.request(`${ROOT}/orders/${order.id}/accounting`, {
+    method: 'POST', body: { action: 'cancel', revision: order.revision, reason: 'Synthetic bypass attempt', reconciled: true },
+  });
+  assert.equal(bypass.status, 403);
+  assert.deepEqual(await Order.findById(order.id).lean(), before);
+  assert.equal((await Product.findById(product._id)).inventory.quantity, stock);
+  const owned = data(await guest.request(`${ROOT}/orders/${order.id}`)).order;
+  assert.equal(owned.canCancel, false);
+  assert.equal(owned.cancellationRequestedAt, '2026-10-01T09:00:00.000Z');
+  assert.ok(owned.history.some(entry => entry.event === 'cancellation_requested'));
+  const tracked = data(await guest.request(`${ROOT}/orders/track`, { method: 'POST',
+    body: { orderNumber: order.orderNumber, phone: order.customer.phone } })).order;
+  for (const field of ['cancellationRequestedAt', 'customer', 'proof', 'proofHistory', 'accounting', 'uploadIds', 'history'])
+    assert.equal(tracked[field], undefined);
+  const admin = await authenticated('admin');
+  const cancelled = await admin.client.request(`${ADMIN_ROOT}/orders/${order.id}/accounting`, { method: 'POST',
+    body: { revision: order.revision, action: 'cancel', reason: 'Reviewed fixture cancellation', reconciled: true } });
+  assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
+  assert.equal((await Order.findById(order.id)).fulfillmentState, 'cancelled');
+  assert.equal((await Product.findById(product._id)).inventory.quantity, stock + 1);
+});
+
 test('actual account login accepts secure credentials before guest-cart merge', async () => {
   const guest = browserClient();
   await add(guest);

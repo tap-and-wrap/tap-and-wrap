@@ -225,9 +225,9 @@ test('changed component prices invalidate an old checkout review even when the c
   assert.equal(saved.lines[0].giftBox.components.find(item => item.componentId === 'chocolate-1').unitPricePiastres, 9000);
 });
 
-test('mixed product discount is applied exactly once and gift merchandise never qualifies or receives the discount', async () => {
+test('mixed product discount is applied exactly once and a targeted code excludes Builder merchandise', async () => {
   await addCartItem(owner, { productId: String(product._id), quantity: 2 }); await addGift();
-  const discount = await DiscountCode.create({ code: 'PRODUCT50', name: 'Synthetic product percentage', active: true, kind: 'percentage', value: 5000, minimumSubtotalPiastres: 0, usageLimit: 10, usedCount: 0 });
+  const discount = await DiscountCode.create({ code: 'PRODUCT50', name: 'Synthetic product percentage', active: true, kind: 'percentage', value: 5000, minimumSubtotalPiastres: 0, usageLimit: 10, usedCount: 0, productIds: [product._id] });
   const { order } = await complete(owner, { discountCode: discount.code }); const saved = await Order.findById(order.id).lean();
   assert.equal(saved.totals.subtotalPiastres, 123000); assert.equal(saved.totals.discountPiastres, 12000); assert.equal(saved.totals.totalPiastres, 111000);
   assert.equal(saved.lines.find(line => line.kind === 'gift_box_v2').lineTotalPiastres, 99000);

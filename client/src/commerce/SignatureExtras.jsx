@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { assertAuthGeneration } from '../services/api.js';
-import { commercePost, money } from './api.js';
+import { commercePost } from './api.js';
 import { SignatureExtrasPicker } from './SignatureExtrasPicker.jsx';
 
 export { extrasAmount } from './SignatureExtrasPicker.jsx';
@@ -28,12 +28,4 @@ export default function SignatureExtras({ configuration, hostId, hostQuantity, s
     {open && <SignatureExtrasPicker hostId={hostId} configuration={configuration} hostQuantity={hostQuantity}
       selected={selected} selectedItems={selectedItems} onClose={() => setOpen(false)} onSave={save}/>}
   </section>;
-}
-
-export function PurchasedExtras({ items }) {
-  if (!items?.length) return null;
-  return <div className="purchased-extras"><strong>Extras</strong><ul>{items.map(extra => <li key={JSON.stringify([extra.kind, extra.id, extra.variantKey])}>
-    <span>{extra.name}{extra.variantLabel && ` · ${extra.variantLabel}`}</span>
-    <span>{extra.quantityPerBox} per box · {extra.quantity} total × {money(extra.unitPricePiastres)}</span>
-  </li>)}</ul></div>;
 }

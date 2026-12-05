@@ -1,3 +1,4 @@
+import { discountEligibility } from '../../../shared/discount-eligibility.mjs';
 import { mergeInventory } from '../catalog/inventory-input.js';
 import { ownerComponentInput, ownerTemplateInput } from './owner-configuration.js';
 import { productPersonalizationFields } from '../../../shared/product-personalization.mjs';
@@ -63,7 +64,7 @@ function validateRequestPolicy(values) {
   }
   return values;
 }
-const DISCOUNT_FIELDS = ['code', 'name', 'active', 'kind', 'value', 'minimumSubtotalPiastres', 'maximumDiscountPiastres', 'productIds', 'categoryIds', 'authenticatedOnly', 'stackWithBundles', 'startsAt', 'endsAt', 'usageLimit', 'perCustomerLimit'];
+const DISCOUNT_FIELDS = ['code', 'name', 'active', 'kind', 'value', 'minimumSubtotalPiastres', 'maximumDiscountPiastres', 'productIds', 'categoryIds', 'eligibilityMode', 'itemFamilies', 'authenticatedOnly', 'stackWithBundles', 'startsAt', 'endsAt', 'usageLimit', 'perCustomerLimit'];
 
 export function configurationPagination(query = {}) {
   const parse = (value, fallback) => value === undefined ? fallback : (/^\d+$/.test(String(value)) ? Number(value) : NaN);
@@ -324,7 +325,10 @@ function addPromotionRoutes(path, Model, fields, listKey, itemKey) {
   adminConfigurationRoutes.get(`${path}/:id`, wrap(async (req, res) => respond(res, { [itemKey]: adminRecord(await findRecord(Model, idParam(req))) })));
   adminConfigurationRoutes.post(path, wrap(async (req, res) => {
     const values = plainBody(req.body, fields);
-    if (itemKey === 'discount' && values.stackWithBundles === true) throw configurationError('Bundle promotions have been retired.');
+    if (itemKey === 'discount') {
+      if (values.stackWithBundles === true) throw configurationError('Bundle promotions have been retired.');
+      if (values.eligibilityMode === null) throw configurationError('Choose an eligibility mode.');
+    }
     const record = await auditedMutation(req, `promotion.${itemKey}.created`, 'new', async (session) => {
       const document = new Model(values);
       await document.validate();
@@ -336,10 +340,15 @@ function addPromotionRoutes(path, Model, fields, listKey, itemKey) {
   adminConfigurationRoutes.patch(`${path}/:id`, wrap(async (req, res) => {
     const id = idParam(req);
     const { values, expectedRevision } = revisionBody(req.body, fields);
-    if (itemKey === 'discount' && values.stackWithBundles === true) throw configurationError('Bundle promotions have been retired.');
+    if (itemKey === 'discount') {
+      if (values.stackWithBundles === true) throw configurationError('Bundle promotions have been retired.');
+      if (values.eligibilityMode === null) throw configurationError('Choose an eligibility mode.');
+    }
     const record = await auditedMutation(req, `promotion.${itemKey}.updated`, id, async (session) => {
       const document = await findRecord(Model, id, session);
       await prepareAdminRevision(document, expectedRevision, { session });
+      if (itemKey === 'discount' && values.eligibilityMode === undefined && discountEligibility(document) === 'restricted')
+        document.eligibilityMode = 'restricted';
       document.set(values);
       await document.validate();
       await validatePromotionReferences(document, itemKey, session);

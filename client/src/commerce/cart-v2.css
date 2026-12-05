@@ -7,13 +7,18 @@
 .cart-v2-main h2{font:500 1.65rem/1.15 var(--tw-font-display);margin:0 0 6px;min-width:0}
 .cart-v2-main h2:focus{outline:0}.cart-v2-main h2:focus-visible{outline:2px solid var(--tw-button)}
 .cart-v2-trash{width:44px;height:44px;display:grid;place-items:center;flex:none;margin:-8px -8px 0 0;border:0;background:transparent;color:var(--tw-rose-dark);border-radius:50%;cursor:pointer}
-.cart-v2-trash:hover{background:var(--tw-bg)}
+@media (hover: hover) and (pointer: fine) {
+  .cart-v2-trash:hover{background:var(--tw-bg)}
+}
 .cart-v2-main .cart-v2-unit{font-size:.85rem;margin:0;color:var(--tw-ink)}
 .cart-v2-main .cart-v2-status{font-size:.75rem;line-height:1.5;margin:8px 0;color:var(--tw-rose-dark)}
 .cart-v2-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:16px}
 .cart-v2-quantity{display:flex;align-items:center;border:1px solid var(--tw-border);border-radius:7px;overflow:hidden;flex:none}
 .cart-v2-quantity button{display:grid;place-items:center;min-width:44px;min-height:44px;border:0;background:transparent;color:var(--tw-ink);cursor:pointer}
-.cart-v2-quantity button:hover:not(:disabled){background:var(--tw-bg)}
+.cart-v2-quantity button:active:not(:disabled),.cart-v2-trash:active:not(:disabled){background:var(--tw-bg)}
+@media (hover: hover) and (pointer: fine) {
+  .cart-v2-quantity button:hover:not(:disabled){background:var(--tw-bg)}
+}
 .cart-v2-quantity output{min-width:22px;text-align:center;font-size:.85rem}
 .cart-v2-fixed{min-height:44px;min-width:110px;display:grid;place-items:center;font-size:.8rem}
 .cart-v2-total{display:grid;gap:4px;font-size:.95rem;font-weight:500;white-space:nowrap;line-height:1.4;text-align:right}

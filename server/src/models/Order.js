@@ -11,6 +11,7 @@ const schema = new mongoose.Schema({
   engravingPaymentPolicy: { type: String, enum: ['standalone-checkout-payment-v1'], immutable: true },
   cartAddOperations: { type: [mongoose.Schema.Types.Mixed], default: [], immutable: true },
   paymentGroups: { type: [mongoose.Schema.Types.Mixed], default: undefined, immutable: true },
+  engravingDiscountPiastres: { type: Number, min: 0, validate: Number.isSafeInteger, immutable: true },
   merchandiseFulfillment: { type: String, enum: ['received', 'confirmed', 'preparing', 'out_for_delivery', 'delivered', 'delivery_failed', 'returned', 'cancelled'] },
   engraving: { type: mongoose.Schema.Types.Mixed, default: null },
   orderNumber: { type: String, required: true, unique: true, match: /^[1-9][0-9]{5}$/ },
@@ -68,7 +69,12 @@ schema.pre('validate', function () {
       || groups.reduce((sum, group) => sum + group.amountPiastres, 0) !== this.totals?.totalPiastres
       || !this.allowedPaymentMethods.includes(this.paymentMethod)) this.invalidate('paymentGroups', 'Payment obligations must exactly allocate the immutable order total');
     const engravingAmount = this.lines.filter(line => isEngravingKind(line.kind)).reduce((sum, line) => sum + line.lineTotalPiastres, 0);
-    if ((groups.find(group => group.id === 'engraving')?.amountPiastres || 0) !== engravingAmount) this.invalidate('paymentGroups', 'Engraving must retain its exact approved service amount');
+    const engravingGroup = groups.find(group => group.id === 'engraving');
+    const engravingDiscount = this.engravingDiscountPiastres ?? 0;
+    if (engravingDiscount > (this.totals?.discountPiastres ?? 0) || engravingDiscount > engravingAmount
+      || (engravingDiscount > 0 && !engravingGroup)
+      || (engravingGroup?.amountPiastres ?? 0) !== engravingAmount - engravingDiscount)
+      this.invalidate('paymentGroups', 'Engraving must reconcile to its approved service amount and allocated checkout discount.');
     return;
   }
   if (this.accountingVersion !== 1) return;

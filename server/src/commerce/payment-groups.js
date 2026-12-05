@@ -3,10 +3,10 @@ import { UPFRONT_ENGRAVING_POLICY, upfrontEngravingPayment, isEngravingKind } fr
 import { commerceError, checkedMoney } from './errors.js';
 
 export const groupedOrder = order => order.accountingVersion === 2;
-export function initialPaymentGroups(lines, totals, method, policy) {
-  const engraving = lines.filter(line => isEngravingKind(line.kind)).reduce((sum, line) => checkedMoney(sum + line.lineTotalPiastres), 0);
-  const merchandise = checkedMoney(totals.totalPiastres - engraving);
-  if (merchandise < 0) throw commerceError(409, 'INVALID_PAYMENT_ALLOCATION', 'The verified order allocation is invalid.');
+export function initialPaymentGroups(lines, totals, method, policy, engravingDiscountPiastres = 0) {
+  const engraving = lines.filter(line => isEngravingKind(line.kind)).reduce((sum, line) => checkedMoney(sum + (line.lineTotalPiastres ?? line.unitPricePiastres * line.quantity)), 0) - engravingDiscountPiastres;
+  const merchandise = totals.totalPiastres - engraving;
+  if (merchandise < 0 || engraving < 0) throw commerceError(409, 'INVALID_PAYMENT_ALLOCATION', 'The verified order allocation is invalid.');
   return [
     ...(lines.some(line => !isEngravingKind(line.kind)) ? [{ id: 'merchandise', label: 'Products & Gift Boxes', amountPiastres: merchandise, method }] : []),
     ...(lines.some(line => isEngravingKind(line.kind)) ? [{ id: 'engraving', label: policy === UPFRONT_ENGRAVING_POLICY ? 'Engraving' : 'Engraving after inspection', amountPiastres: engraving, method }] : []),
@@ -39,7 +39,7 @@ export function groupedPaymentState(order, summary) {
   const net = summary.collectedPiastres - summary.refundedPiastres;
   if (summary.refundedPiastres > 0 && net === 0) return 'refunded';
   if (order.pendingExtrasVersion && ['cancelled', 'returned'].includes(order.fulfillmentState) && net > 0) return 'partially_paid';
-  if ((!order.pendingExtrasVersion || !summary.unresolvedCharges) && (summary.agreedTotalPiastres > 0 || order.pendingExtrasVersion) && summary.groups.every(group => (group.authorized || group.status === 'not_provided') && group.outstandingPiastres === 0) && summary.outstandingPiastres === 0) return 'paid';
+  if ((!order.pendingExtrasVersion || !summary.unresolvedCharges) && (summary.agreedTotalPiastres > 0 || order.totals.totalPiastres === 0 || order.pendingExtrasVersion) && summary.groups.every(group => (group.authorized || group.status === 'not_provided') && group.outstandingPiastres === 0) && summary.outstandingPiastres === 0) return 'paid';
   if (net > 0) return 'partially_paid';
   if (order.proofReviewRequired) return 'awaiting_verification';
   return 'unpaid';

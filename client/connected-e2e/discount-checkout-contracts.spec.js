@@ -6,6 +6,15 @@ const coupon = 'STAGE10';
 const amount = (page, value) => expect(page.locator('.commerce-total').getByText(value, { exact: true })).toBeVisible();
 const transfer = (page, value) => expect(page.locator('.checkout-transfer-amount')).toContainText(value);
 const place = page => page.getByRole('button', { name: 'Place Order', exact: true });
+async function useLegacyCheckout(page) {
+  // These cases exercise issued references through the cached pre-manual browser contract.
+  await page.route('**/checkout/config', async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    delete body.data.manualCheckout;
+    await route.fulfill({ response, json: body });
+  });
+}
 const apply = async (page, code) => {
   const input = page.getByRole('textbox', { name: 'Discount code', exact: true });
   if (!await input.isVisible()) await page.locator('.checkout-discount-editor > summary').click();
@@ -22,6 +31,7 @@ async function json(response) {
 
 test('mixed minimum failures preserve verified checkout and a qualifying discount safely replaces an issued transfer', async ({ browser, page, context }) => {
   test.setTimeout(120000);
+  await useLegacyCheckout(page);
   const external = route => ['127.0.0.1','localhost'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort();
   await context.route('http*/**', external);
   const admin = await browser.newContext();
@@ -37,7 +47,8 @@ test('mixed minimum failures preserve verified checkout and a qualifying discoun
       }))).product._id;
     }
     await json(await post(admin, '/admin/commerce/discounts', { code:coupon, name:'Disposable account promotion',
-      active:true, kind:'percentage', value:1000, minimumSubtotalPiastres:400000, authenticatedOnly:true }));
+      active:true, kind:'percentage', value:1000, minimumSubtotalPiastres:400000, authenticatedOnly:true,
+      eligibilityMode:'restricted', itemFamilies:['signature'] }));
     const shippingUrl = api + '/admin/commerce/shipping';
     const shipping = await json(await admin.request.get(shippingUrl));
     await json(await admin.request.patch(shippingUrl, { headers:await headers(admin), data:{
@@ -154,6 +165,7 @@ test('mixed minimum failures preserve verified checkout and a qualifying discoun
 
 test('discount before first payment, late candidate, failed refresh and an existing proof retain the right obligation', async ({ browser, page, context }) => {
   test.setTimeout(120000);
+  await useLegacyCheckout(page);
   const admin = await browser.newContext();
   try {
     await json(await post(admin, '/auth/login', {email:'admin@connected.example.test',password:'isolated-fixture-password'}));

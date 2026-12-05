@@ -17,5 +17,7 @@ dialog.confirmation-dialog {
 .confirmation-dialog :focus-visible { outline:2px solid var(--tw-focus); outline-offset:3px; }
 
 .confirmation-dialog .button-primary { background:var(--tw-button); border-color:var(--tw-button); color:#fff; }
-.confirmation-dialog .button-primary:hover:not(:disabled) { background:var(--tw-ink); border-color:var(--tw-ink); }
+@media (hover: hover) and (pointer: fine) {
+  .confirmation-dialog .button-primary:hover:not(:disabled) { background:var(--tw-ink); border-color:var(--tw-ink); }
+}
 .confirmation-dialog button:disabled { opacity:.6; cursor:wait; }
