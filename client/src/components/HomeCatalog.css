@@ -107,3 +107,9 @@
 }
 
 @media(prefers-reduced-motion:reduce){.occasion-slide{transition:none}}
+
+/* Keep the development campaign's stage reserved while its route-only chunk loads. */
+.animated-hero-pending { min-height: clamp(545px, 49vw, 680px); }
+@media (max-width: 800px) {
+  .animated-hero-pending { min-height: calc(286px + clamp(250px, 83vw, 379px)); }
+}

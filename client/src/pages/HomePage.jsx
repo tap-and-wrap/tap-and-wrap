@@ -1,6 +1,6 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { storefrontDefaults } from '../../../shared/gifting.mjs';
 import { SignatureGrid, useSignatureSelection } from '../components/HomeCatalog.jsx';
 import RibbonOpening from '../components/RibbonOpening.jsx';
@@ -12,6 +12,9 @@ import OccasionTiles from '../components/OccasionTiles.jsx';
 import CustomizationCards from '../components/CustomizationCards.jsx';
 import { listOccasions } from '../services/catalog.js';
 import '../components/HomeCatalog.css';
+
+const loadAnimatedHero = import.meta.env.DEV || import.meta.env.VITE_ANIMATED_HERO_PREVIEW === 'true'
+  ? () => import('../components/AnimatedHomeHero.jsx') : null;
 
 const homeQuestions = [
   'How do I place an order?', 'Which payment methods do you accept?',
@@ -33,17 +36,26 @@ function HeroPicture({content, fallback, pending, sitePending}) {
   </picture>;
 }
 export default function HomePage() {
+  const { search } = useLocation();
+  const showAnimatedHero = loadAnimatedHero
+    && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
+    && new URLSearchParams(search).get('previewHero') === 'animated';
   const site = useSiteContent();
   const content = {...storefrontDefaults,...site.data?.storefront};
   const selection = useSignatureSelection();
   const occasions = useQuery({queryKey:['catalog','occasions'],queryFn:({signal}) => listOccasions(signal)});
   const heroProduct = selection.data?.find(item => item.mainImageUrl && item.priceApproved) || selection.data?.find(item => item.mainImageUrl);
-  return <main className="home-page studio"><RibbonOpening/>
-    <section className="studio-hero" aria-labelledby="home-hero-heading"><div className="studio-hero-copy">
-      <h1 id="home-hero-heading">{content.headline}</h1><p>{content.introduction}</p>
-      <div className="studio-actions"><Link className="button button-dark" to="/shop?collection=signature">Shop Signature Boxes</Link><Link className="button button-outline" to="/customize/gift-box">Build Your Own</Link></div>
-      <small>Personalized gifts · Order tracking</small>
-    </div><HeroPicture key={[content.mobileHeroUrl,content.desktopHeroUrl,heroProduct?.mainImageUrl].join('|')} content={content} fallback={heroProduct} pending={site.isPending || selection.isPending} sitePending={site.isPending}/></section>
+  const [AnimatedHomeHero, setAnimatedHomeHero] = useState(undefined);
+  useEffect(() => {
+    if (!showAnimatedHero || AnimatedHomeHero !== undefined) return undefined;
+    let mounted = true;
+    loadAnimatedHero().then(
+      ({ default: Hero }) => { if (mounted) setAnimatedHomeHero(() => Hero); },
+      () => { if (mounted) setAnimatedHomeHero(null); },
+    );
+    return () => { mounted = false; };
+  }, [showAnimatedHero, AnimatedHomeHero]);
+  const sections = <>
     <section className="studio-section" id="occasions" aria-label="Find gifts">{(occasions.isPending || occasions.isError || occasions.data?.occasions.length > 0) && <h2 id="occasion-heading">Shop by occasion</h2>}
       {occasions.isError ? <p role="alert">Occasions could not be loaded. <button onClick={() => occasions.refetch()}>Try again</button></p> : occasions.isPending ? <p role="status">Loading occasions…</p> : <OccasionTiles items={occasions.data.occasions}/>}
     </section>
@@ -59,5 +71,17 @@ export default function HomePage() {
       <ApprovedFaq entries={approvedFaqFallback.filter(entry => homeQuestions.includes(entry.question))} categorized/>
       <div className="studio-cta"><Link className="button button-dark" to="/contact#questions">View all FAQs</Link></div>
     </section>
+  </>;
+  if (showAnimatedHero && AnimatedHomeHero !== null) return <main className="home-page"><RibbonOpening/>
+    {AnimatedHomeHero ? <AnimatedHomeHero/> : <div className="animated-hero-pending" aria-hidden="true"/>}
+    <div className="studio">{sections}</div>
+  </main>;
+  return <main className="home-page studio"><RibbonOpening/>
+    <section className="studio-hero" aria-labelledby="home-hero-heading"><div className="studio-hero-copy">
+      <h1 id="home-hero-heading">{content.headline}</h1><p>{content.introduction}</p>
+      <div className="studio-actions"><Link className="button button-dark" to="/shop?collection=signature">Shop Signature Boxes</Link><Link className="button button-outline" to="/customize/gift-box">Build Your Own</Link></div>
+      <small>Personalized gifts · Order tracking</small>
+    </div><HeroPicture key={[content.mobileHeroUrl,content.desktopHeroUrl,heroProduct?.mainImageUrl].join('|')} content={content} fallback={heroProduct} pending={site.isPending || selection.isPending} sitePending={site.isPending}/></section>
+    {sections}
   </main>;
 }
